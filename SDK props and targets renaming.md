@@ -17,15 +17,15 @@ Plus a casing slip: the target `MetaDataProcessor` (should be `Metadata`, one wo
 not (see section D): `NanoIsCoreLibrary` is the broad core-library flag, while the mscorlib-only
 build mechanics live on a separate `NanoIsMscorlib` flag.
 
-The goal is a single, descriptive, .NET-SDK-consistent convention without breaking anyone:
+The goal is a single, descriptive, .NET-SDK-consistent convention. Projects migrate to the
+new property names directly; no legacy fallback aliases are retained:
 
 - **Public/user-settable properties:** `Nano` PascalCase prefix, no underscores, no SCREAMING_SNAKE.
 - **Internal/computed symbols:** leading-underscore `_Nano…` PascalCase (mirrors the .NET SDK's
   `_OutputPathWasMissing` / `_TargetFrameworkDirectories` style).
 - **Acronyms:** PascalCase per the .NET Framework Design Guidelines → `Tfm`, `Mdp`, `Pe`, `Dat`,
   `Xml`, `Pdbx`. (Matches the existing `nanoFramework.Tfm.props` filename.)
-- **Legacy user knobs:** rename to the new name **but keep the old name as a fallback alias** so
-  existing `.csproj` files keep working.
+- **Legacy user knobs:** rename to the new name and update existing `.csproj` files.
 
 All current references are confined to the seven `Sdk/` files (verified by repo-wide grep), so
 renames are local — except the external contracts listed in "Do NOT rename" below.
@@ -55,7 +55,7 @@ renames are local — except the external contracts listed in "Do NOT rename" be
 
 ### C. Legacy `NFMDP_*` symbols
 
-**C1 — user-facing knobs → rename + alias** (see alias pattern below):
+**C1 — user-facing knobs → rename** (see migration table below):
 
 | Current | Proposed (primary) |
 |---|---|
@@ -90,11 +90,11 @@ renames are local — except the external contracts listed in "Do NOT rename" be
 | `NFMDP_STUB_DumpExports` *(referenced, never defined)* | `_NanoMdpStubDumpExports` |
 | `NFMDP_STUB_GenerateDependency` *(referenced, never defined)* | `_NanoMdpStubGenerateDependency` |
 
-### D. Already-`Nano` public knobs — acronym/case tweaks (+ alias on the two renamed)
+### D. Already-`Nano` public knobs — acronym/case tweaks (no fallback aliases)
 
 | Current | Proposed | Alias kept? |
 |---|---|---|
-| `NanoFrameworkMDPVersion` | `NanoMdpVersion` | yes |
+| `NanoFrameworkMDPVersion` | `NanoMdpVersion` | no |
 | `NanoIsCoreLibrary` | unchanged | — |
 | `IsCoreAssembly` | `NanoIsMscorlib` (mscorlib-only mechanics; see below) | no |
 | `NanoGenerateStubsDirectory` / `…StubsRootName` / `…SkeletonProjectName` / `…SkeletonFile` | unchanged (already on-convention) | — |
@@ -156,21 +156,18 @@ chains and `<CallTarget>` calls (all within these same files).
   `PrepareForRunDependsOn`, `PrepareResourcesDependsOn`, `ResolveReferencesDependsOn`,
   `CleanDependsOn`, etc.
 
-## Back-compat alias pattern (for the C1 + D renamed knobs)
+## Property migration (no fallback aliases)
 
-For each renamed user knob, seed the new property from the legacy one before applying its default,
-so an existing `.csproj` setting still wins:
+Update project files and command-line properties to use the current names:
 
-```xml
-<PropertyGroup>
-  <!-- Back-compat: honor the legacy NFMDP_PE_Verbose if the project still sets it -->
-  <NanoMdpVerbose Condition="'$(NanoMdpVerbose)' == '' and '$(NFMDP_PE_Verbose)' != ''">$(NFMDP_PE_Verbose)</NanoMdpVerbose>
-  <NanoMdpVerbose Condition="'$(NanoMdpVerbose)' == ''">false</NanoMdpVerbose>
-</PropertyGroup>
-```
+| Legacy property | Current property |
+|---|---|
+| `NFMDP_PE_Verbose` | `NanoMdpVerbose` |
+| `NFMDP_PE_VerboseMinimize` | `NanoMdpVerboseMinimize` |
+| `NanoFrameworkMDPVersion` | `NanoMdpVersion` |
+| `NF_GenerateResourceDesigner` | `NanoGenerateResourceDesigner` |
 
-Same shape for `NanoMdpVerboseMinimize` ← `NFMDP_PE_VerboseMinimize`, `NanoMdpVersion` ←
-and `NanoFrameworkMDPVersion`. (`NanoIsCoreLibrary` / `NanoIsMscorlib` keep no legacy fallback.)
+`NanoIsCoreLibrary` / `NanoIsMscorlib` likewise keep no legacy fallback.
 
 ## Files touched
 
@@ -199,9 +196,7 @@ references in the Sdk.targets and Mdp.targets banners).
    copy targets).
 3. Run a clean: `dotnet build test/SmokeTest/SmokeTest.csproj -t:Clean` — confirm `NanoClean`
    removes the `.pe`/`.pdbx`.
-4. Set a renamed knob's **legacy** name in a quick test (`-p:NFMDP_PE_Verbose=true`) and confirm the
-   alias still flows through to verbose MDP output — proving back-compat.
-5. Open `test/SmokeTest` in Visual Studio and confirm F5 still routes to the NanoDebugger flavor
+4. Open `test/SmokeTest` in Visual Studio and confirm F5 still routes to the NanoDebugger flavor
    (the untouched Capabilities/CPS contract).
 
 The core-assembly (`NanoIsCoreLibrary == true`) path is only exercised by the external mscorlib

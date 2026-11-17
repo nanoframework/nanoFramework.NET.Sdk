@@ -44,10 +44,7 @@
   <!--  Metadata Processor defaults (project-independent)           -->
   <!-- ============================================================ -->
   <PropertyGroup>
-    <!-- Back-compat: honor the legacy NFMDP_PE_Verbose / NFMDP_PE_VerboseMinimize if still set -->
-    <NanoMdpVerbose Condition="'$(NanoMdpVerbose)' == '' and '$(NFMDP_PE_Verbose)' != ''">$(NFMDP_PE_Verbose)</NanoMdpVerbose>
     <NanoMdpVerbose Condition="'$(NanoMdpVerbose)' == ''">false</NanoMdpVerbose>
-    <NanoMdpVerboseMinimize Condition="'$(NanoMdpVerboseMinimize)' == '' and '$(NFMDP_PE_VerboseMinimize)' != ''">$(NFMDP_PE_VerboseMinimize)</NanoMdpVerboseMinimize>
     <NanoMdpVerboseMinimize Condition="'$(NanoMdpVerboseMinimize)' == ''">false</NanoMdpVerboseMinimize>
   </PropertyGroup>
 
@@ -60,9 +57,7 @@
   <!--  Auto-inject MetadataProcessor package reference             -->
   <!-- ============================================================ -->
   <PropertyGroup>
-    <!-- Back-compat: honor the legacy NanoFrameworkMDPVersion if still set -->
-    <NanoMdpVersion Condition="'$(NanoMdpVersion)' == '' and '$(NanoFrameworkMDPVersion)' != ''">$(NanoFrameworkMDPVersion)</NanoMdpVersion>
-    <NanoMdpVersion Condition="'$(NanoMdpVersion)' == ''">4.0.0-preview.108</NanoMdpVersion>
+    <NanoMdpVersion Condition="'$(NanoMdpVersion)' == ''">4.0.0-preview.122</NanoMdpVersion>
   </PropertyGroup>
   <ItemGroup Condition="'$(NF_MDP_MSBUILDTASK_PATH)' == ''">
     <PackageReference Include="nanoFramework.Tools.MetadataProcessor.MsBuildTask"
@@ -105,7 +100,7 @@
   <!--  Build task declarations                                     -->
   <!-- ============================================================ -->
   <PropertyGroup>
-    <_NanoBuildTasksDir Condition="'$(MSBuildRuntimeType)' == 'Core'">$(_NanoSdkRoot)tasks\net8.0\</_NanoBuildTasksDir>
+    <_NanoBuildTasksDir Condition="'$(MSBuildRuntimeType)' == 'Core'">$(_NanoSdkRoot)tasks\net10.0\</_NanoBuildTasksDir>
     <_NanoBuildTasksDir Condition="'$(MSBuildRuntimeType)' != 'Core'">$(_NanoSdkRoot)tasks\net472\</_NanoBuildTasksDir>
   </PropertyGroup>
 
@@ -121,17 +116,24 @@
 
   <!-- MetadataProcessor — resolve the task DLL from NuGet package or env var override -->
   <PropertyGroup>
-    <!-- Determine MDP task TFM based on MSBuild runtime. MDP 4.x ships net8.0 (Core) + net472. -->
-    <_NanoMdpTasksTfm Condition="'$(MSBuildRuntimeType)' == 'Core'">net8.0</_NanoMdpTasksTfm>
+    <!-- Determine MDP task TFM based on the MSBuild runtime. -->
+    <_NanoMdpTasksTfm Condition="'$(MSBuildRuntimeType)' == 'Core'">net10.0</_NanoMdpTasksTfm>
     <_NanoMdpTasksTfm Condition="'$(_NanoMdpTasksTfm)' == ''">net472</_NanoMdpTasksTfm>
     <!-- Resolve MDP task directory from NuGet package using GeneratePathProperty -->
-    <_NanoMdpTasksDir Condition="'$(NF_MDP_MSBUILDTASK_PATH)' == '' and '$(PkgnanoFramework_Tools_MetadataProcessor_MsBuildTask)' != ''">$(PkgnanoFramework_Tools_MetadataProcessor_MsBuildTask)\lib\$(_NanoMdpTasksTfm)\</_NanoMdpTasksDir>
+    <_NanoMdpTasksDir Condition="'$(NF_MDP_MSBUILDTASK_PATH)' == '' and '$(PkgnanoFramework_Tools_MetadataProcessor_MsBuildTask)' != ''">$(PkgnanoFramework_Tools_MetadataProcessor_MsBuildTask)\tasks\$(_NanoMdpTasksTfm)\</_NanoMdpTasksDir>
     <_NanoMdpTasksDir Condition="'$(NF_MDP_MSBUILDTASK_PATH)' != ''">$(NF_MDP_MSBUILDTASK_PATH)\</_NanoMdpTasksDir>
   </PropertyGroup>
 
   <UsingTask TaskName="MetaDataProcessorTask"
              Condition="'$(_NanoMdpTasksDir)' != ''"
              AssemblyFile="$(_NanoMdpTasksDir)nanoFramework.Tools.MetadataProcessor.MsBuildTask.dll" />
+
+  <Target Name="_NanoCheckTaskHost"
+          BeforeTargets="PrepareForBuild;ResolveRuntimeDependencies;NanoGenerateResourceDesigner;NanoGenerateResources;GenerateNanoPeFile;NanoGenerateBinaryOutput"
+          Condition="'$(MSBuildRuntimeType)' == 'Core' and $([System.Environment]::Version.Major) &lt; 10">
+    <Error Code="NFSDK0003"
+           Text="nanoFramework SDK tasks require a .NET 10 or later MSBuild host. Build with the .NET 10 SDK (or later), rather than an older dotnet SDK." />
+  </Target>
 
   <!-- ============================================================ -->
   <!--  Common MDP build pipeline properties                        -->

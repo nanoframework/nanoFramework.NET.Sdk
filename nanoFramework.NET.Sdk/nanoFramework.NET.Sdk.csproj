@@ -13,6 +13,7 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoWarn>$(NoWarn);NU5100</NoWarn>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_NanoCollectTaskPackageFiles</TargetsForTfmSpecificContentInPackage>
     <!-- Pack as part of Build so the active VS configuration (Debug/Release) is used.
          Without this, 'dotnet pack' defaults to Release regardless of Configuration Manager. -->
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
@@ -51,7 +52,7 @@
     calls GetTargetPath on the outer cross-targeting build and fails with MSB4057.
   -->
   <ItemGroup>
-    <ProjectReference Include="..\nanoFramework.Tools.BuildTasks\nanoFramework.Tools.BuildTasks.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net8.0" />
+    <ProjectReference Include="..\nanoFramework.Tools.BuildTasks\nanoFramework.Tools.BuildTasks.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net10.0" />
     <ProjectReference Include="..\nanoFramework.Tools.BuildTasks\nanoFramework.Tools.BuildTasks.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net472" />
   </ItemGroup>
 
@@ -70,7 +71,7 @@
       tasks/
         net472/
           nanoFramework.Tools.BuildTasks.dll
-        net8.0/
+        net10.0/
           nanoFramework.Tools.BuildTasks.dll
       README.md
   -->
@@ -95,16 +96,40 @@
 
     <None Include="Sdk\Rules\NanoDebugger.xaml" Pack="true" PackagePath="Sdk\Rules" />
 
-    <None Include="..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net472\nanoFramework.Tools.BuildTasks.dll" Pack="true" PackagePath="tasks\net472" />
-    <None Include="..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net472\nanoFramework.Tools.BuildTasks.pdb" Pack="true" PackagePath="tasks\net472" Condition="Exists('..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net472\nanoFramework.Tools.BuildTasks.pdb')" />
-
-    <None Include="..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net8.0\nanoFramework.Tools.BuildTasks.dll" Pack="true" PackagePath="tasks\net8.0" />
-    <None Include="..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net8.0\nanoFramework.Tools.BuildTasks.pdb" Pack="true" PackagePath="tasks\net8.0" Condition="Exists('..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net8.0\nanoFramework.Tools.BuildTasks.pdb')" />
-
-    <None Include="..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net8.0\SixLabors.ImageSharp.dll" Pack="true" PackagePath="tasks\net8.0" />
-    <None Include="..\nanoFramework.Tools.BuildTasks\bin\$(Configuration)\net8.0\System.CodeDom.dll" Pack="true" PackagePath="tasks\net8.0" />
-
     <None Include="..\README.md" Pack="true" PackagePath="" />
   </ItemGroup>
+
+  <Target Name="_NanoCollectTaskPackageFiles">
+    <MSBuild Projects="..\nanoFramework.Tools.BuildTasks\nanoFramework.Tools.BuildTasks.csproj"
+             Targets="Build"
+             Properties="TargetFramework=net10.0;Configuration=$(Configuration)"
+             RemoveProperties="TargetFrameworks"
+             Condition="'$(NoBuild)' != 'true'" />
+    <MSBuild Projects="..\nanoFramework.Tools.BuildTasks\nanoFramework.Tools.BuildTasks.csproj"
+             Targets="Build"
+             Properties="TargetFramework=net472;Configuration=$(Configuration)"
+             RemoveProperties="TargetFrameworks"
+             Condition="'$(NoBuild)' != 'true'" />
+    <MSBuild Projects="..\nanoFramework.Tools.BuildTasks\nanoFramework.Tools.BuildTasks.csproj"
+             Targets="GetNanoTaskPackageFiles"
+             Properties="TargetFramework=net10.0;Configuration=$(Configuration)"
+             RemoveProperties="TargetFrameworks">
+      <Output TaskParameter="TargetOutputs" ItemName="_NanoModernTaskPackageFile" />
+    </MSBuild>
+    <MSBuild Projects="..\nanoFramework.Tools.BuildTasks\nanoFramework.Tools.BuildTasks.csproj"
+             Targets="GetNanoTaskPackageFiles"
+             Properties="TargetFramework=net472;Configuration=$(Configuration)"
+             RemoveProperties="TargetFrameworks">
+      <Output TaskParameter="TargetOutputs" ItemName="_NanoFrameworkTaskPackageFile" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_NanoModernTaskPackageFile)">
+        <PackagePath>tasks\net10.0\%(_NanoModernTaskPackageFile.PackageSubdirectory)%(_NanoModernTaskPackageFile.Filename)%(_NanoModernTaskPackageFile.Extension)</PackagePath>
+      </TfmSpecificPackageFile>
+      <TfmSpecificPackageFile Include="@(_NanoFrameworkTaskPackageFile)">
+        <PackagePath>tasks\net472\%(_NanoFrameworkTaskPackageFile.PackageSubdirectory)%(_NanoFrameworkTaskPackageFile.Filename)%(_NanoFrameworkTaskPackageFile.Extension)</PackagePath>
+      </TfmSpecificPackageFile>
+    </ItemGroup>
+  </Target>
 
 </Project>

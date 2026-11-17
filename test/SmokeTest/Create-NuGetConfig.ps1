@@ -5,8 +5,9 @@ Creates the SmokeTest SDK pin and NuGet configuration.
 .DESCRIPTION
 Finds the nanoFramework.NET.Sdk package in PackageDirectory and writes global.json,
 NuGet.Azdo.Config, and the NuGet.Config used by the MSBuild SDK resolver to
-SmokeTestDirectory. The local package source is restricted to the SDK package; all
-other packages use nuget.org. Use Run-SmokeTest.ps1 for a local run that restores
+SmokeTestDirectory. The local package source is restricted to the SDK package; an
+optional local MDP package source is restricted to the MDP task package. Other
+packages use nuget.org. Use Run-SmokeTest.ps1 for a local run that restores
 the tracked global.json and NuGet.Config afterward.
 
 .EXAMPLE
@@ -24,6 +25,8 @@ param(
     [string]$SmokeTestDirectory = $PSScriptRoot,
 
     [string]$SdkVersion = '',
+
+    [string]$MdpPackageDirectory = '',
 
     [switch]$UsePackageVersion,
 
@@ -78,6 +81,21 @@ else {
 }
 
 $escapedPackageDirectory = [System.Security.SecurityElement]::Escape($resolvedPackageDirectory)
+$mdpSource = @()
+$mdpMapping = @()
+if (-not [string]::IsNullOrWhiteSpace($MdpPackageDirectory)) {
+    if (-not (Test-Path -LiteralPath $MdpPackageDirectory -PathType Container)) {
+        throw "MDP package directory not found: $MdpPackageDirectory"
+    }
+    $resolvedMdpPackageDirectory = (Resolve-Path -LiteralPath $MdpPackageDirectory).Path
+    $escapedMdpPackageDirectory = [System.Security.SecurityElement]::Escape($resolvedMdpPackageDirectory)
+    $mdpSource = "    <add key=""local-mdp"" value=""$escapedMdpPackageDirectory"" />"
+    $mdpMapping = @(
+        '    <packageSource key="local-mdp">'
+        '      <package pattern="nanoFramework.Tools.MetadataProcessor.MsBuildTask" />'
+        '    </packageSource>'
+    )
+}
 
 $smokeGlobalJson = @(
     '{'
@@ -93,12 +111,14 @@ $nugetConfig = @(
     '  <packageSources>'
     '    <clear />'
     "    <add key=""local-sdk"" value=""$escapedPackageDirectory"" />"
+    $mdpSource
     '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />'
     '  </packageSources>'
     '  <packageSourceMapping>'
     '    <packageSource key="local-sdk">'
     '      <package pattern="nanoFramework.NET.Sdk" />'
     '    </packageSource>'
+    $mdpMapping
     '    <packageSource key="nuget.org">'
     '      <package pattern="*" />'
     '    </packageSource>'

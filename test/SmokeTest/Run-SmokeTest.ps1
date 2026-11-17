@@ -3,11 +3,28 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    [string]$PackageDirectory = (Join-Path $PSScriptRoot 'artifacts')
+    [string]$PackageDirectory = (Join-Path $PSScriptRoot 'artifacts'),
+    [string]$MdpPackageDirectory = '',
+    [string]$MdpVersion = '',
+    [string]$UnsupportedCoreMSBuild = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($MdpPackageDirectory) -ne [string]::IsNullOrWhiteSpace($MdpVersion)) {
+    throw 'Specify both -MdpPackageDirectory and -MdpVersion for a local MDP candidate.'
+}
+if (-not [string]::IsNullOrWhiteSpace($MdpPackageDirectory)) {
+    $MdpPackageDirectory = (Resolve-Path -LiteralPath $MdpPackageDirectory).Path
+}
+if (-not [string]::IsNullOrWhiteSpace($UnsupportedCoreMSBuild)) {
+    $UnsupportedCoreMSBuild = (Resolve-Path -LiteralPath $UnsupportedCoreMSBuild).Path
+}
+$mdpArguments = @()
+if (-not [string]::IsNullOrWhiteSpace($MdpVersion)) {
+    $mdpArguments += "/p:NanoMdpVersion=$MdpVersion"
+}
 
 $repositoryDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $smokeTestProject = Join-Path $PSScriptRoot 'SmokeTest.csproj'
@@ -17,6 +34,7 @@ $sdkResolverConfigPath = Join-Path $PSScriptRoot 'NuGet.Config'
 $nugetConfigPath = Join-Path $PSScriptRoot 'NuGet.Azdo.Config'
 $globalJsonExisted = Test-Path -LiteralPath $globalJsonPath
 $sdkResolverConfigExisted = Test-Path -LiteralPath $sdkResolverConfigPath
+$nugetConfigExisted = Test-Path -LiteralPath $nugetConfigPath
 $originalNuGetPackages = $env:NUGET_PACKAGES
 $isolatedNuGetPackages = Join-Path ([System.IO.Path]::GetTempPath()) ('nf-smoketest-nuget-' + [Guid]::NewGuid().ToString('N'))
 $globalJsonBackup = if ($globalJsonExisted) {
@@ -27,6 +45,12 @@ else {
 }
 $sdkResolverConfigBackup = if ($sdkResolverConfigExisted) {
     [System.IO.File]::ReadAllBytes($sdkResolverConfigPath)
+}
+else {
+    $null
+}
+$nugetConfigBackup = if ($nugetConfigExisted) {
+    [System.IO.File]::ReadAllBytes($nugetConfigPath)
 }
 else {
     $null
@@ -45,13 +69,14 @@ try {
     & (Join-Path $PSScriptRoot 'Create-NuGetConfig.ps1') `
         -PackageDirectory $resolvedPackageDirectory `
         -SmokeTestDirectory $PSScriptRoot `
+        -MdpPackageDirectory $MdpPackageDirectory `
         -UsePackageVersion `
         -ForceGlobalJson `
         -ForceNuGetConfig
 
     $env:NUGET_PACKAGES = $isolatedNuGetPackages
 
-    & dotnet restore $smokeTestProject --configfile $nugetConfigPath
+    & dotnet restore $smokeTestProject --configfile $nugetConfigPath @mdpArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Restoring SmokeTest failed with exit code $LASTEXITCODE."
     }
@@ -78,16 +103,65 @@ try {
         throw "The SDK package in the isolated NuGet cache doesn't match the freshly packed package '$($sdkPackage.Name)'."
     }
 
+    foreach ($path in @('tasks\net472\nanoFramework.Tools.BuildTasks.dll',
+                        'tasks\net10.0\nanoFramework.Tools.BuildTasks.dll',
+                        'tasks\net10.0\nanoFramework.Tools.BuildTasks.deps.json')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $resolvedSdkPackageDirectory $path) -PathType Leaf)) {
+            throw "SDK package is missing $path."
+        }
+    }
+    $taskDirectory = Join-Path $resolvedSdkPackageDirectory 'tasks\net10.0'
+    $dependencies = Get-Content -LiteralPath (Join-Path $taskDirectory 'nanoFramework.Tools.BuildTasks.deps.json') -Raw | ConvertFrom-Json
+    $target = $dependencies.targets.($dependencies.runtimeTarget.name)
+    foreach ($library in $target.PSObject.Properties) {
+        $runtime = $library.Value.PSObject.Properties['runtime']
+        if ($null -ne $runtime) {
+            foreach ($asset in $runtime.Value.PSObject.Properties) {
+                $assetName = [IO.Path]::GetFileName($asset.Name)
+                if (-not (Test-Path -LiteralPath (Join-Path $taskDirectory $assetName) -PathType Leaf)) {
+                    throw "SDK package is missing runtime asset $assetName from its task dependency metadata."
+                }
+            }
+        }
+    }
+    if (Get-ChildItem -LiteralPath (Join-Path $resolvedSdkPackageDirectory 'tasks') -Filter 'Microsoft.Build*.dll' -File -Recurse) {
+        throw 'SDK package must not include host-owned Microsoft.Build assemblies.'
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($UnsupportedCoreMSBuild)) {
+        if (-not (Test-Path -LiteralPath $UnsupportedCoreMSBuild -PathType Leaf)) {
+            throw "Unsupported Core MSBuild not found: $UnsupportedCoreMSBuild"
+        }
+        $probe = Join-Path $isolatedNuGetPackages 'host-probe.proj'
+        $targetsPath = [System.Security.SecurityElement]::Escape((Join-Path $resolvedSdkPackageDirectory 'Sdk\nanoFramework.Mdp.targets'))
+        [System.IO.File]::WriteAllText($probe, "<Project><Import Project=`"$targetsPath`" /></Project>")
+        $hostOutput = & dotnet $UnsupportedCoreMSBuild $probe -nologo -t:_NanoCheckTaskHost 2>&1 | Out-String
+        if ($LASTEXITCODE -eq 0 -or $hostOutput -notmatch 'NFSDK0003') {
+            throw "An unsupported Core MSBuild host did not report NFSDK0003:`n$hostOutput"
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($MdpVersion)) {
+        $candidate = Join-Path $MdpPackageDirectory "nanoFramework.Tools.MetadataProcessor.MsBuildTask.$MdpVersion.nupkg"
+        $restoredCandidate = Join-Path $isolatedNuGetPackages "nanoframework.tools.metadataprocessor.msbuildtask\$MdpVersion\nanoframework.tools.metadataprocessor.msbuildtask.$MdpVersion.nupkg"
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $restoredCandidate -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $restoredCandidate -Algorithm SHA256).Hash) {
+            throw 'The restored MDP package does not match the specified local candidate.'
+        }
+    }
+
     Write-Host "Verified SmokeTest uses freshly packed SDK package: $($sdkPackage.Name) (SHA256 $packedHash)"
 
-    & dotnet build $smokeTestProject --configuration $Configuration --no-restore
+    & dotnet build $smokeTestProject --configuration $Configuration --no-restore @mdpArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Building SmokeTest failed with exit code $LASTEXITCODE."
     }
 
     & (Join-Path $PSScriptRoot 'Verify-Parity.ps1') `
         -Project $smokeTestProject `
-        -Configuration $Configuration
+        -Configuration $Configuration `
+        -MdpVersion $MdpVersion
 }
 finally {
     try {
@@ -123,7 +197,17 @@ finally {
                     }
                 }
                 finally {
-                    Pop-Location
+                    try {
+                        if ($nugetConfigExisted) {
+                            [System.IO.File]::WriteAllBytes($nugetConfigPath, $nugetConfigBackup)
+                        }
+                        elseif (Test-Path -LiteralPath $nugetConfigPath) {
+                            Remove-Item -LiteralPath $nugetConfigPath -Force
+                        }
+                    }
+                    finally {
+                        Pop-Location
+                    }
                 }
             }
         }

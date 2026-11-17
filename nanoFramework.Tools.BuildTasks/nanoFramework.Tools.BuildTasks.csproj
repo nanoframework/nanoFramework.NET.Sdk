@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net472</TargetFrameworks>
+    <TargetFrameworks>net10.0;net472</TargetFrameworks>
     <RootNamespace>nanoFramework.Tools</RootNamespace>
     <AssemblyName>nanoFramework.Tools.BuildTasks</AssemblyName>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -50,6 +50,25 @@
   -->
   <PropertyGroup Condition="'$(TargetFramework)' != 'net472'">
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>true</GenerateDependencyFile>
   </PropertyGroup>
+
+  <Target Name="GetNanoTaskPackageFiles" DependsOnTargets="ResolveReferences" Returns="@(_NanoTaskPackageFile)">
+    <ItemGroup>
+      <_NanoTaskPackageFile Include="$(TargetPath)">
+        <PackageSubdirectory />
+      </_NanoTaskPackageFile>
+      <_NanoTaskPackageFile Include="$(TargetDir)$(TargetName).deps.json" Condition="'$(TargetFramework)' == 'net10.0'">
+        <PackageSubdirectory />
+      </_NanoTaskPackageFile>
+      <_NanoTaskPackageFile Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')">
+        <PackageSubdirectory />
+      </_NanoTaskPackageFile>
+      <_NanoTaskPackageFile Include="@(ReferenceCopyLocalPaths)"
+                            Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build.Framework' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build.Utilities.Core' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build.Tasks.Core'">
+        <PackageSubdirectory>%(ReferenceCopyLocalPaths.DestinationSubDirectory)</PackageSubdirectory>
+      </_NanoTaskPackageFile>
+    </ItemGroup>
+  </Target>
 
 </Project>

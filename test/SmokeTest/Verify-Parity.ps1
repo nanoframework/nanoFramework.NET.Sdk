@@ -2,7 +2,8 @@
 param(
     [string]$Project = '',
     [ValidateSet('Debug', 'Release')]
-    [string]$Configuration = 'Debug'
+    [string]$Configuration = 'Debug',
+    [string]$MdpVersion = ''
 )
 
 Set-StrictMode -Version Latest
@@ -56,7 +57,8 @@ function Build-And-CaptureNanoResources {
         [string]$BuildConfiguration,
         [Parameter(Mandatory = $true)]
         [string]$CaptureDirectory,
-        [string]$MSBuildPath
+        [string]$MSBuildPath,
+        [string]$MdpVersion
     )
 
     $projectDirectory = Split-Path -Parent $ProjectPath
@@ -66,12 +68,17 @@ function Build-And-CaptureNanoResources {
         Get-ChildItem -LiteralPath $resourceDirectory -Filter '*.nanoresources' -File | Remove-Item -Force
     }
 
+    $mdpArguments = @()
+    if (-not [string]::IsNullOrWhiteSpace($MdpVersion)) {
+        $mdpArguments += "/p:NanoMdpVersion=$MdpVersion"
+    }
+
     if ($Toolchain -eq 'dotnet') {
-        & dotnet build $ProjectPath -c $BuildConfiguration /nologo /v:minimal
+        & dotnet build $ProjectPath -c $BuildConfiguration /nologo /v:minimal @mdpArguments
         $exitCode = $LASTEXITCODE
     }
     else {
-        & $MSBuildPath $ProjectPath /t:Build /p:Configuration=$BuildConfiguration /nologo /verbosity:minimal
+        & $MSBuildPath $ProjectPath /t:Build /p:Configuration=$BuildConfiguration /nologo /verbosity:minimal @mdpArguments
         $exitCode = $LASTEXITCODE
     }
 
@@ -99,13 +106,13 @@ $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("nf-smoketest-parity-" 
 $null = New-Item -ItemType Directory -Path $tempRoot -Force
 
 try {
-    $coreCapture = Join-Path $tempRoot 'net8.0'
+    $coreCapture = Join-Path $tempRoot 'net10.0'
     $frameworkCapture = Join-Path $tempRoot 'net472'
     $null = New-Item -ItemType Directory -Path $coreCapture -Force
     $null = New-Item -ItemType Directory -Path $frameworkCapture -Force
 
-    Build-And-CaptureNanoResources -Toolchain dotnet -ProjectPath $resolvedProject -BuildConfiguration $Configuration -CaptureDirectory $coreCapture
-    Build-And-CaptureNanoResources -Toolchain msbuild -ProjectPath $resolvedProject -BuildConfiguration $Configuration -CaptureDirectory $frameworkCapture -MSBuildPath $msbuild
+    Build-And-CaptureNanoResources -Toolchain dotnet -ProjectPath $resolvedProject -BuildConfiguration $Configuration -CaptureDirectory $coreCapture -MdpVersion $MdpVersion
+    Build-And-CaptureNanoResources -Toolchain msbuild -ProjectPath $resolvedProject -BuildConfiguration $Configuration -CaptureDirectory $frameworkCapture -MSBuildPath $msbuild -MdpVersion $MdpVersion
 
     $coreFiles = Get-ChildItem -LiteralPath $coreCapture -Filter '*.nanoresources' -File | Sort-Object -Property Name
     $frameworkFiles = Get-ChildItem -LiteralPath $frameworkCapture -Filter '*.nanoresources' -File | Sort-Object -Property Name
@@ -113,7 +120,7 @@ try {
     $coreNames = @($coreFiles.Name)
     $frameworkNames = @($frameworkFiles.Name)
     if (@(Compare-Object -ReferenceObject $coreNames -DifferenceObject $frameworkNames).Count -ne 0) {
-        throw "Parity check failed: generated .nanoresources file sets differ.`nnet8.0 : $($coreNames -join ', ')`nnet472 : $($frameworkNames -join ', ')"
+        throw "Parity check failed: generated .nanoresources file sets differ.`nnet10.0 : $($coreNames -join ', ')`nnet472 : $($frameworkNames -join ', ')"
     }
 
     $mismatches = @()
@@ -125,7 +132,7 @@ try {
         $frameworkHash = Get-FileHash -LiteralPath $frameworkPath -Algorithm SHA256
 
         Write-Host "$name"
-        Write-Host "  net8.0:  $($coreHash.Hash)"
+        Write-Host "  net10.0: $($coreHash.Hash)"
         Write-Host "  net472:  $($frameworkHash.Hash)"
 
         if ($coreHash.Hash -ne $frameworkHash.Hash) {
@@ -137,7 +144,7 @@ try {
         throw "Parity check failed: hash mismatch in .nanoresources files: $($mismatches -join ', ')"
     }
 
-    Write-Host 'Parity check passed: all .nanoresources files are byte-identical for net8.0 and net472.'
+    Write-Host 'Parity check passed: all .nanoresources files are byte-identical for net10.0 and net472.'
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {

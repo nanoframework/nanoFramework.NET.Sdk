@@ -35,8 +35,6 @@
              AssemblyFile="$(NF_MSBUILDTASK_PATH)\nanoFramework.Tools.BuildTasks.dll" />
 
   <PropertyGroup>
-    <!-- Back-compat: honor the VS extension's NF_GenerateResourceDesigner if set -->
-    <NanoGenerateResourceDesigner Condition="'$(NanoGenerateResourceDesigner)' == '' and '$(NF_GenerateResourceDesigner)' != ''">$(NF_GenerateResourceDesigner)</NanoGenerateResourceDesigner>
     <NanoGenerateResourceDesigner Condition="'$(NanoGenerateResourceDesigner)' == ''">true</NanoGenerateResourceDesigner>
   </PropertyGroup>
 

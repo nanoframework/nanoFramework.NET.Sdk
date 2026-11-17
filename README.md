@@ -33,6 +33,14 @@ dotnet build
 dotnet pack
 ```
 
+The SDK's modern build tasks require an MSBuild host running .NET 10 or later;
+installing the runtime alone does not upgrade an older `dotnet` SDK's MSBuild.
+Framework MSBuild uses the separate `net472` task payload. The SDK's source build
+uses the .NET 10.0.4xx SDK. Visual Studio 2022 supports the 10.0.1xx SDK only
+with the limitations in Microsoft's [SDK and Visual Studio compatibility matrix](https://learn.microsoft.com/en-us/dotnet/core/porting/versioning-sdk-msbuild-vs);
+10.0.4xx requires Visual Studio 2026/MSBuild 18 or later. This does not change
+the extension's legacy project support.
+
 Or pin the SDK version in `global.json`:
 
 ```json
@@ -74,6 +82,10 @@ The `SmokeTest` project is a library, so its smoke test is to build it with the 
 ```
 
 The runner packs the SDK into `test\SmokeTest\artifacts`, invokes `Create-NuGetConfig.ps1`, restores and builds the project, and runs `Verify-Parity.ps1`. It restores packages into a fresh isolated NuGet cache and verifies the cached SDK package hash matches the just-packed `.nupkg`. It temporarily updates the SDK pin and `NuGet.Config` for SDK resolution, then restores both checked-in files. Resource parity validation requires Visual Studio Build Tools.
+
+To qualify an unpublished MDP candidate, pass `-MdpPackageDirectory <feed>` and
+`-MdpVersion <version>` to the runner. To also check rejection of an older Core
+host, pass `-UnsupportedCoreMSBuild <path-to-older-SDK-MSBuild.dll>`.
 
 ## License
 
