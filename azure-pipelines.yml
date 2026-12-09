@@ -236,6 +236,12 @@ stages:
       submodules: true
       fetchDepth: 0
 
+    - task: PowerShell@2
+      displayName: Test PE resource verifier
+      inputs:
+        targetType: filePath
+        filePath: 'test/SmokeTest/Test-VerifyPeResources.ps1'
+
     - task: DownloadPipelineArtifact@2
       displayName: Download SDK package for SmokeTest
       inputs:

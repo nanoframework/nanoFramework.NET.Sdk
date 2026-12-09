@@ -39,25 +39,25 @@ $peResourceRecords = @()
 for ($offset = $resourcesStart; $offset -lt $resourcesEnd; $offset += 8) {
     $id = [BitConverter]::ToInt16($pe, $offset)
     $kind = $pe[$offset + 2]
+    $dataOffset = [long][BitConverter]::ToUInt32($pe, $offset + 4) + $dataStart
+    $peResourceRecords += [pscustomobject]@{
+        Offset = $dataOffset
+        Padding = $pe[$offset + 3] -band 0x03
+    }
     if ($kind -eq 0 -and $id -eq 0x7FFF) {
+        if ($offset + 8 -ne $resourcesEnd -or $dataOffset -ne $dataEnd) {
+            throw 'Invalid PE resource sentinel.'
+        }
         continue
+    }
+    if ($offset + 8 -eq $resourcesEnd) {
+        throw 'PE resource sentinel is missing.'
     }
     $key = "$id/$kind"
     if ($records.ContainsKey($key)) {
         throw "Duplicate PE resource $key."
     }
-    $dataOffset = [long][BitConverter]::ToUInt32($pe, $offset + 4) + $dataStart
-    $records[$key] = $dataOffset
-    $peResourceRecords += [pscustomobject]@{
-        Key = $key
-        Kind = $kind
-        Offset = $dataOffset
-    }
-}
-$orderedRecords = @($peResourceRecords | Sort-Object -Property Offset)
-$recordIndices = @{}
-for ($i = 0; $i -lt $orderedRecords.Count; $i++) {
-    $recordIndices[$orderedRecords[$i].Key] = $i
+    $records[$key] = $peResourceRecords.Count - 1
 }
 
 $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Resolve-Path -LiteralPath $ResourcePath).Path))
@@ -84,19 +84,10 @@ try {
         if (-not $records.ContainsKey($key)) {
             throw "PE is missing resource $key."
         }
-        $peOffset = $records[$key]
-        $recordIndex = $recordIndices[$key]
-        $nextOffset = if ($recordIndex + 1 -lt $orderedRecords.Count) {
-            $nextRecord = $orderedRecords[$recordIndex + 1]
-            $alignment = if ($nextRecord.Kind -eq 1 -or $nextRecord.Kind -eq 2) { 4 } else { 1 }
-            $dataRelativeEnd = $peOffset - $dataStart + $size
-            $padding = ($alignment - ($dataRelativeEnd % $alignment)) % $alignment
-            $nextRecord.Offset - $padding
-        }
-        else {
-            $dataEnd
-        }
-        $peResourceLength = $nextOffset - $peOffset
+        $recordIndex = $records[$key]
+        $peOffset = $peResourceRecords[$recordIndex].Offset
+        $nextRecord = $peResourceRecords[$recordIndex + 1]
+        $peResourceLength = $nextRecord.Offset - $peOffset - $nextRecord.Padding
         if ($peResourceLength -ne $size) {
             throw "PE resource $key has length $peResourceLength; expected $size."
         }
