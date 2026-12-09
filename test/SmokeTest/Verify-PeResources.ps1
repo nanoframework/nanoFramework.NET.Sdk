@@ -35,6 +35,7 @@ if (($resourcesEnd - $resourcesStart) % 8 -ne 0 -or $dataEnd -lt $dataStart) {
 }
 
 $records = @{}
+$peResourceRecords = @()
 for ($offset = $resourcesStart; $offset -lt $resourcesEnd; $offset += 8) {
     $id = [BitConverter]::ToInt16($pe, $offset)
     $kind = $pe[$offset + 2]
@@ -45,7 +46,18 @@ for ($offset = $resourcesStart; $offset -lt $resourcesEnd; $offset += 8) {
     if ($records.ContainsKey($key)) {
         throw "Duplicate PE resource $key."
     }
-    $records[$key] = [long][BitConverter]::ToUInt32($pe, $offset + 4) + $dataStart
+    $dataOffset = [long][BitConverter]::ToUInt32($pe, $offset + 4) + $dataStart
+    $records[$key] = $dataOffset
+    $peResourceRecords += [pscustomobject]@{
+        Key = $key
+        Kind = $kind
+        Offset = $dataOffset
+    }
+}
+$orderedRecords = @($peResourceRecords | Sort-Object -Property Offset)
+$recordIndices = @{}
+for ($i = 0; $i -lt $orderedRecords.Count; $i++) {
+    $recordIndices[$orderedRecords[$i].Key] = $i
 }
 
 $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Resolve-Path -LiteralPath $ResourcePath).Path))
@@ -73,6 +85,21 @@ try {
             throw "PE is missing resource $key."
         }
         $peOffset = $records[$key]
+        $recordIndex = $recordIndices[$key]
+        $nextOffset = if ($recordIndex + 1 -lt $orderedRecords.Count) {
+            $nextRecord = $orderedRecords[$recordIndex + 1]
+            $alignment = if ($nextRecord.Kind -eq 1 -or $nextRecord.Kind -eq 2) { 4 } else { 1 }
+            $dataRelativeEnd = $peOffset - $dataStart + $size
+            $padding = ($alignment - ($dataRelativeEnd % $alignment)) % $alignment
+            $nextRecord.Offset - $padding
+        }
+        else {
+            $dataEnd
+        }
+        $peResourceLength = $nextOffset - $peOffset
+        if ($peResourceLength -ne $size) {
+            throw "PE resource $key has length $peResourceLength; expected $size."
+        }
         if ($payloadOffset + $size -gt $reader.BaseStream.Length -or
             $peOffset -lt $dataStart -or $peOffset + $size -gt $dataEnd) {
             throw "Resource $key extends beyond its data section."

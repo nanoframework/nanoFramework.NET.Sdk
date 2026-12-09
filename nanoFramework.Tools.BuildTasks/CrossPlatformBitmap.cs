@@ -44,14 +44,34 @@ namespace nanoFramework.Tools
                 try
                 {
                     int frameCount = Math.Max(1, codec.FrameCount);
+                    SKCodecFrameInfo[] frameInfo = codec.FrameInfo;
+                    int usablePriorFrame = -1;
                     for (int frame = 0; frame < frameCount; frame++)
                     {
+                        int priorFrame = -1;
+                        if (frame < frameInfo.Length)
+                        {
+                            int requiredFrame = frameInfo[frame].RequiredFrame;
+                            if (requiredFrame >= 0 &&
+                                usablePriorFrame >= requiredFrame &&
+                                usablePriorFrame < frame &&
+                                frameInfo[usablePriorFrame].DisposalMethod != SKCodecAnimationDisposalMethod.RestorePrevious)
+                            {
+                                priorFrame = usablePriorFrame;
+                            }
+                        }
+
                         SKCodecResult result = codec.GetPixels(
-                            info, pixelHandle.AddrOfPinnedObject(), new SKCodecOptions(frame));
+                            info, pixelHandle.AddrOfPinnedObject(), new SKCodecOptions(frame, priorFrame));
                         if (result != SKCodecResult.Success)
                         {
                             throw new ArgumentException($"Bitmap frame {frame} could not be decoded ({result}).");
                         }
+
+                        usablePriorFrame = frame < frameInfo.Length &&
+                            frameInfo[frame].DisposalMethod != SKCodecAnimationDisposalMethod.RestorePrevious
+                                ? frame
+                                : -1;
                     }
                 }
                 finally
