@@ -1,0 +1,26 @@
+<Project DefaultTargets="Verify">
+  <PropertyGroup>
+    <_TaskFramework Condition="'$(MSBuildRuntimeType)' == 'Core'">net10.0</_TaskFramework>
+    <_TaskFramework Condition="'$(_TaskFramework)' == ''">net472</_TaskFramework>
+    <_TaskAssembly>$(SdkDirectory)\tasks\$(_TaskFramework)\nanoFramework.Tools.BuildTasks.dll</_TaskAssembly>
+  </PropertyGroup>
+  <UsingTask TaskName="nanoFramework.Tools.GenerateNanoResourceTask" AssemblyFile="$(_TaskAssembly)" />
+  <UsingTask TaskName="nanoFramework.Tools.GenerateNanoResourceDesignerTask" AssemblyFile="$(_TaskAssembly)" />
+  <Target Name="Verify">
+    <Error Condition="'$(SdkDirectory)' == '' or '$(OutputDirectory)' == ''"
+           Text="Specify SdkDirectory and OutputDirectory for the isolated package resource smoke test." />
+    <MakeDir Directories="$(OutputDirectory)" />
+    <ItemGroup>
+      <_Resource Include="$(MSBuildThisFileDirectory)Resources.resx">
+        <StronglyTypedFileName>$(OutputDirectory)\Resources.Designer.cs</StronglyTypedFileName>
+        <StronglyTypedClassName>Resources</StronglyTypedClassName>
+        <StronglyTypedNamespace>SmokeTest</StronglyTypedNamespace>
+      </_Resource>
+    </ItemGroup>
+    <GenerateNanoResourceTask Sources="@(_Resource)" UseSourcePath="true"
+                             OutputResources="$(OutputDirectory)\Resources.nanoresources" />
+    <GenerateNanoResourceDesignerTask Sources="@(_Resource)" />
+    <Error Condition="!Exists('$(OutputDirectory)\Resources.nanoresources') or !Exists('$(OutputDirectory)\Resources.Designer.cs')"
+           Text="The packaged resource tasks did not generate both expected outputs." />
+  </Target>
+</Project>

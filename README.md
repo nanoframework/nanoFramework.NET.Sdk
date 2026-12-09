@@ -87,6 +87,47 @@ To qualify an unpublished MDP candidate, pass `-MdpPackageDirectory <feed>` and
 `-MdpVersion <version>` to the runner. To also check rejection of an older Core
 host, pass `-UnsupportedCoreMSBuild <path-to-older-SDK-MSBuild.dll>`.
 
+### Resource image backend
+
+Both task frameworks use SkiaSharp 4.154.0 for BMP, GIF, and JPEG processing.
+BMP output is tightly packed, top-down RGB565; byte-backed JPEG/GIF keep their
+original encoded bytes. Framework Bitmap/Icon RESX objects retain their existing
+serialization adapters. Other formats remain binary resources. The shared conversion
+preserves the former modern-.NET quantization, intentionally replacing legacy
+GDI+ dithering, padded-row copying, and JPEG/GIF re-encoding.
+
+SkiaSharp is build-host tooling, not a device dependency. The SDK bundles its
+MIT license and native third-party notices. Modern tasks include Windows
+x86/x64/arm64, macOS universal, and Linux glibc/musl x64/arm64/arm native assets;
+framework tasks include Windows x86/x64/arm64 assets. Asset inclusion is not a
+claim that every architecture has been qualified. Linux.NoDependencies avoids
+fontconfig but still requires a compatible OS/ABI.
+
+To check native loading without involving MDP, extract the SDK package and run:
+
+```powershell
+dotnet msbuild test\SmokeTest\ResourceTasks.proj -p:SdkDirectory=C:\temp\sdk -p:OutputDirectory=C:\temp\resources
+```
+
+The same project runs under Visual Studio MSBuild and exercises the framework
+tasks' separate AppDomains. CI runs the extracted-package check on Linux/macOS;
+the Windows parity fixture includes odd-width BMP rows and encoded GIF/JPEG.
+
+MDP remains responsible for importing precompiled resources into the final PE;
+it does not need a SkiaSharp port. Check that boundary independently:
+
+```powershell
+.\test\SmokeTest\Verify-PeResources.ps1 -PePath test\SmokeTest\bin\Release\netnano1.0\SmokeTest.pe -ResourcePath test\SmokeTest\obj\Release\netnano1.0\SmokeTest.Resources.nanoresources
+```
+
+This verifier targets the single-resource-file, little-endian NFMRK2 smoke
+assembly. MDP `4.0.0-preview.132` currently produces empty resource tables for
+this SDK fixture, even though `.nanoresources` generation and parity pass.
+Correcting that pre-existing import gap is separate from changing the image
+backend. Legacy MDP/VS resource converters remain untouched.
+Unset `NF_MDP_MSBUILDTASK_PATH` when qualifying the published MDP package;
+otherwise a local developer override bypasses that package.
+
 ## License
 
 See LICENSE file for details.

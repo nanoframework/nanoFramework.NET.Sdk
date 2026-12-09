@@ -184,6 +184,43 @@ stages:
 - stage: SmokeTest
   dependsOn: Build
   jobs:
+  - job: Native_Resource_Tasks
+    strategy:
+      matrix:
+        Linux:
+          image: ubuntu-latest
+        macOS:
+          image: macOS-latest
+    pool:
+      vmImage: $(image)
+    steps:
+    - checkout: self
+      fetchDepth: 0
+    - task: UseDotNet@2
+      inputs:
+        useGlobalJson: true
+    - task: DownloadPipelineArtifact@2
+      inputs:
+        artifact: NuGetPackage
+        path: $(Build.ArtifactStagingDirectory)
+    - pwsh: |
+        $package = @(Get-ChildItem -LiteralPath "$(Build.ArtifactStagingDirectory)" -Filter '*.nupkg')
+        if ($package.Count -ne 1) {
+          throw "Expected one SDK package, found $($package.Count)."
+        }
+        $sdk = Join-Path "$(Agent.TempDirectory)" 'resource-task-sdk'
+        [IO.Compression.ZipFile]::ExtractToDirectory($package[0].FullName, $sdk)
+        $output = Join-Path "$(Agent.TempDirectory)" 'resource-task-output'
+        $project = Join-Path "$(Build.SourcesDirectory)" 'test\SmokeTest\ResourceTasks.proj'
+        dotnet msbuild $project -nologo "-p:SdkDirectory=$sdk" "-p:OutputDirectory=$output"
+        if ($LASTEXITCODE -ne 0) { throw 'Packaged native resource task smoke test failed.' }
+      displayName: Verify packaged resource and designer tasks
+    - pwsh: |
+        $project = Join-Path "$(Build.SourcesDirectory)" 'test\BuildTasks.Tests\BuildTasks.Tests.csproj'
+        dotnet test $project -f net10.0 -c Release
+        if ($LASTEXITCODE -ne 0) { throw 'Image conversion tests failed.' }
+      displayName: Verify cross-platform image output
+
   - job: SmokeTest
     pool:
       vmImage: 'windows-latest'

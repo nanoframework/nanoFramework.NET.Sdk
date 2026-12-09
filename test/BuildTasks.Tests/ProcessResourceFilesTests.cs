@@ -219,6 +219,36 @@ namespace nanoFramework.Tools.BuildTasks.Tests
         }
 
         [TestMethod]
+        [DataRow("bmp")]
+        [DataRow("gif")]
+        [DataRow("jpg")]
+        public void ReadWrite_LinkedImage_UsesCanonicalPayload(string extension)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            Directory.CreateDirectory(dir);
+            try
+            {
+                byte[] input = extension == "bmp" ? Rgb565ConversionTests.MakeMultiRowBmp(3, false) :
+                    Convert.FromBase64String(extension == "gif" ?
+                        Rgb565ConversionTests.GifBase64 : Rgb565ConversionTests.JpegBase64);
+                File.WriteAllBytes(Path.Combine(dir, "image." + extension), input);
+                string path = RunOnResx(dir, $@"
+  <data name=""Image"" type=""System.Resources.ResXFileRef, System.Windows.Forms"">
+    <value>image.{extension};System.Byte[], mscorlib</value>
+  </data>");
+                var resources = ReadNanoresources(path);
+                Assert.AreEqual(ProcessResourceFiles.NanoResourceFile.ResourceHeader.RESOURCE_Bitmap,
+                    resources.resources[0].header.kind);
+                CollectionAssert.AreEqual(CrossPlatformBitmap.GenerateBitmapResourceData(input),
+                    resources.resources[0].data);
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [TestMethod]
         public void ReadWrite_DuplicateResourceName_OnlyOneIsEmitted()
         {
             // ResXResourceReader (net472) uses a Hashtable internally: the last value

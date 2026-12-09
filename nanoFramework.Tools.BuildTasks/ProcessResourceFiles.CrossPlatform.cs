@@ -12,8 +12,7 @@
 //   * NanoResxResourceReader - a focused .resx reader covering the cases the
 //     nanoFramework pipeline uses (inline strings, ResXFileRef linked files read
 //     as string or raw bytes whatever type they declare, and base64 byte-array blobs).
-//   * CrossPlatformBitmap - bitmap decoding + RGB565 conversion via ImageSharp,
-//     producing the exact CLR_GFX_BitmapDescription + payload the nanoCLR expects.
+// Bitmap decoding for both task frameworks lives in CrossPlatformBitmap.cs.
 //
 
 #if !NETFRAMEWORK
@@ -25,11 +24,6 @@ using System.IO;
 using System.Resources;
 using System.Text;
 using System.Xml;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.PixelFormats;
-
-using BitmapDescription = nanoFramework.Tools.ProcessResourceFiles.NanoResourceFile.CLR_GFX_BitmapDescription;
 
 namespace nanoFramework.Tools
 {
@@ -211,156 +205,6 @@ namespace nanoFramework.Tools
         #endregion
     }
 
-    /// <summary>
-    /// Cross-platform bitmap handling for the nanoFramework resource pipeline,
-    /// backed by ImageSharp. Mirrors the .NET Framework / GDI+ behaviour:
-    /// BMP images are converted to uncompressed 16bpp RGB565; JPEG and GIF
-    /// images are stored as-is with the matching bitmap type.
-    /// </summary>
-    internal static class CrossPlatformBitmap
-    {
-        /// <summary>
-        /// Returns true if the raw bytes decode as one of the bitmap formats the
-        /// nanoFramework runtime supports (BMP, GIF, JPEG). PNG and other formats
-        /// are intentionally rejected so they are treated as binary resources,
-        /// matching the .NET Framework implementation.
-        /// </summary>
-        internal static bool IsSupportedBitmap(byte[] rawValue)
-        {
-            return TryGetBitmapType(rawValue, out _);
-        }
-
-        internal static byte[] GenerateBitmapResourceData(byte[] rawValue)
-        {
-            if (!TryGetBitmapType(rawValue, out byte bitmapType))
-            {
-                throw new NotSupportedException("Bitmap format not supported.");
-            }
-
-            using (Image<Rgba32> image = Image.Load<Rgba32>(rawValue))
-            {
-                if (image.Width > 0xFFFF || image.Height > 0xFFFF)
-                {
-                    throw new ArgumentException("bitmap dimensions out of range");
-                }
-
-                BitmapDescription description;
-                byte[] data;
-
-                if (bitmapType == BitmapDescription.c_TypeBitmap)
-                {
-                    // BMP -> uncompressed 16bpp RGB565.
-                    data = ConvertToRgb565(image);
-                    description = new BitmapDescription(
-                        (ushort)image.Width,
-                        (ushort)image.Height,
-                        0,
-                        16,
-                        BitmapDescription.c_TypeBitmap);
-                }
-                else
-                {
-                    // JPEG / GIF -> stored encoded, decoded by the device at runtime.
-                    data = rawValue;
-                    description = new BitmapDescription(
-                        (ushort)image.Width,
-                        (ushort)image.Height,
-                        0,
-                        1,
-                        bitmapType);
-                }
-
-                using (MemoryStream stream = new MemoryStream())
-                using (BinaryWriter writer = new BinaryWriter(stream))
-                {
-                    description.Serialize(writer);
-                    writer.Write(data);
-                    writer.Flush();
-                    return stream.ToArray();
-                }
-            }
-        }
-
-        private static bool TryGetBitmapType(byte[] rawValue, out byte bitmapType)
-        {
-            bitmapType = 0;
-
-            if (rawValue == null || rawValue.Length == 0)
-            {
-                return false;
-            }
-
-            try
-            {
-                IImageFormat format = Image.DetectFormat(rawValue);
-                if (format == null)
-                {
-                    return false;
-                }
-
-                switch (format.Name.ToUpperInvariant())
-                {
-                    case "BMP":
-                        bitmapType = BitmapDescription.c_TypeBitmap;
-                        return true;
-                    case "GIF":
-                        bitmapType = BitmapDescription.c_TypeGif;
-                        return true;
-                    case "JPEG":
-                        bitmapType = BitmapDescription.c_TypeJpeg;
-                        return true;
-                    default:
-                        return false;
-                }
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Converts an image to contiguous 16bpp RGB565, row-major, top-down,
-        /// little-endian per pixel — the layout the nanoCLR expects (and that
-        /// GDI+ Format16bppRgb565 produces for even widths).
-        /// </summary>
-        private static byte[] ConvertToRgb565(Image<Rgba32> image)
-        {
-            int width = image.Width;
-            int height = image.Height;
-            byte[] data = new byte[width * height * 2];
-
-            image.ProcessPixelRows(accessor =>
-            {
-                int offset = 0;
-                for (int y = 0; y < height; y++)
-                {
-                    Span<Rgba32> row = accessor.GetRowSpan(y);
-                    for (int x = 0; x < width; x++)
-                    {
-                        Rgba32 p = row[x];
-
-                        // Quantize 8-bit channels to RGB565. Green/blue match GDI+
-                        // (the net472 System.Drawing path) exactly. Red uses round-to-
-                        // nearest, which matches GDI+ except for colors that land exactly
-                        // on a half-level boundary: there GDI+ applies ordered (Bayer)
-                        // dithering by pixel position, which is NOT reproduced here. Such
-                        // pixels can differ by 1 LSB of red from the legacy/net472 output.
-                        // See SmokeTest Resources.resx parity notes.
-                        int r5 = Math.Min(31, (p.R + 4) >> 3);
-                        int g6 = p.G >> 2;
-                        int b5 = Math.Min(31, (p.B + 4) >> 3);
-
-                        ushort value = (ushort)((r5 << 11) | (g6 << 5) | b5);
-                        data[offset++] = (byte)(value & 0xFF);
-                        data[offset++] = (byte)(value >> 8);
-                    }
-                }
-            });
-
-            return data;
-        }
-    }
 }
 
 #endif
