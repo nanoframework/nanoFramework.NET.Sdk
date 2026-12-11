@@ -24,8 +24,8 @@
   </ItemGroup>
 
   <!--
-    Resource processing (.resx -> .nanoresources) on .NET Framework uses GDI+ and
-    WinForms (System.Drawing / System.Windows.Forms ResXResourceReader).
+    .NET Framework retains WinForms RESX ingestion and Bitmap/Icon adapters.
+    Image conversion itself uses the shared SkiaSharp backend on both targets.
   -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
     <Reference Include="System.Drawing" />
@@ -35,20 +35,24 @@
   <!--
     On modern .NET the GDI+ / WinForms dependencies are unavailable, so the resource
     pipeline uses cross-platform equivalents (see ProcessResourceFiles.CrossPlatform.cs):
-      * SixLabors.ImageSharp for bitmap decoding / RGB565 conversion
       * System.CodeDom for strongly-typed resource class generation
   -->
   <ItemGroup Condition="'$(TargetFramework)' != 'net472'">
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.2.0" />
     <PackageReference Include="System.CodeDom" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="4.154.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.154.0" GeneratePathProperty="true" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.154.0" Condition="'$(TargetFramework)' == 'net10.0'" />
   </ItemGroup>
 
   <!--
     The build task is loaded by MSBuild from the SDK package's tasks\ folder, so its
-    NuGet dependencies (ImageSharp, System.CodeDom) must sit next to the task DLL.
+    NuGet dependencies (SkiaSharp, System.CodeDom) must sit next to the task DLL.
     Copy them to the output so the packaging project can ship them.
   -->
-  <PropertyGroup Condition="'$(TargetFramework)' != 'net472'">
+  <PropertyGroup>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <GenerateDependencyFile>true</GenerateDependencyFile>
   </PropertyGroup>
@@ -67,6 +71,16 @@
       <_NanoTaskPackageFile Include="@(ReferenceCopyLocalPaths)"
                             Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build.Framework' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build.Utilities.Core' and '%(ReferenceCopyLocalPaths.NuGetPackageId)' != 'Microsoft.Build.Tasks.Core'">
         <PackageSubdirectory>%(ReferenceCopyLocalPaths.DestinationSubDirectory)</PackageSubdirectory>
+      </_NanoTaskPackageFile>
+      <_NanoTaskPackageFile Remove="@(_NanoTaskPackageFile)"
+                            Condition="'%(_NanoTaskPackageFile.AssetType)' == 'native' and ('%(_NanoTaskPackageFile.Extension)' == '.pdb' or !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_NanoTaskPackageFile.RuntimeIdentifier)', '^(win-(x86|x64|arm64)|osx|linux-(arm|arm64|x64)|linux-musl-(arm|arm64|x64))$')))" />
+      <!-- Full-framework native assets are copied None items, not ReferenceCopyLocalPaths. -->
+      <_NanoTaskPackageFile Include="@(None)"
+                            Condition="'$(TargetFramework)' == 'net472' and '%(None.Filename)' == 'libSkiaSharp' and '%(None.Extension)' == '.dll' and '%(None.CopyToOutputDirectory)' != ''">
+        <PackageSubdirectory>%(None.Dir)</PackageSubdirectory>
+      </_NanoTaskPackageFile>
+      <_NanoTaskPackageFile Include="$(PkgSkiaSharp_NativeAssets_Win32)\LICENSE.txt;$(PkgSkiaSharp_NativeAssets_Win32)\THIRD-PARTY-NOTICES.txt">
+        <PackageSubdirectory>licenses\SkiaSharp\</PackageSubdirectory>
       </_NanoTaskPackageFile>
     </ItemGroup>
   </Target>

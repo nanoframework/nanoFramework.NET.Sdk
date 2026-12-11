@@ -153,13 +153,17 @@ namespace nanoFramework.Tools.BuildTasks.Tests
         }
 
         [TestMethod]
-        public void ReadWrite_BinaryBlobFileRef_EmittedAsBinaryResource()
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ReadWrite_BinaryBlobFileRef_EmittedAsBinaryResource(bool bmpPrefix)
         {
             string dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             Directory.CreateDirectory(dir);
             try
             {
-                byte[] blob = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
+                byte[] blob = bmpPrefix
+                    ? new byte[] { 0x42, 0x4D }
+                    : new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
                 File.WriteAllBytes(Path.Combine(dir, "data.bin"), blob);
 
                 string resxBody = @"
@@ -211,6 +215,36 @@ namespace nanoFramework.Tools.BuildTasks.Tests
                     ProcessResourceFiles.NanoResourceFile.ResourceHeader.RESOURCE_Bitmap,
                     nrf.resources[0].header.kind,
                     "resource kind should be RESOURCE_Bitmap");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("bmp")]
+        [DataRow("gif")]
+        [DataRow("jpg")]
+        public void ReadWrite_LinkedImage_UsesCanonicalPayload(string extension)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            Directory.CreateDirectory(dir);
+            try
+            {
+                byte[] input = extension == "bmp" ? Rgb565ConversionTests.MakeMultiRowBmp(3, false) :
+                    Convert.FromBase64String(extension == "gif" ?
+                        Rgb565ConversionTests.GifBase64 : Rgb565ConversionTests.JpegBase64);
+                File.WriteAllBytes(Path.Combine(dir, "image." + extension), input);
+                string path = RunOnResx(dir, $@"
+  <data name=""Image"" type=""System.Resources.ResXFileRef, System.Windows.Forms"">
+    <value>image.{extension};System.Byte[], mscorlib</value>
+  </data>");
+                var resources = ReadNanoresources(path);
+                Assert.AreEqual(ProcessResourceFiles.NanoResourceFile.ResourceHeader.RESOURCE_Bitmap,
+                    resources.resources[0].header.kind);
+                CollectionAssert.AreEqual(CrossPlatformBitmap.GenerateBitmapResourceData(input),
+                    resources.resources[0].data);
             }
             finally
             {

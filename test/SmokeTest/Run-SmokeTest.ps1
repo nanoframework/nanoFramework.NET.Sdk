@@ -127,6 +127,31 @@ try {
     if (Get-ChildItem -LiteralPath (Join-Path $resolvedSdkPackageDirectory 'tasks') -Filter 'Microsoft.Build*.dll' -File -Recurse) {
         throw 'SDK package must not include host-owned Microsoft.Build assemblies.'
     }
+    if (Get-ChildItem -LiteralPath (Join-Path $resolvedSdkPackageDirectory 'tasks') -Filter '*ImageSharp*' -File -Recurse) {
+        throw 'SDK package must not include ImageSharp.'
+    }
+    foreach ($rid in @('win-x86', 'win-x64', 'win-arm64', 'osx', 'linux-x64', 'linux-arm64',
+                      'linux-arm', 'linux-musl-x64', 'linux-musl-arm64', 'linux-musl-arm')) {
+        $library = if ($rid.StartsWith('win-')) { 'libSkiaSharp.dll' }
+                   elseif ($rid -eq 'osx') { 'libSkiaSharp.dylib' }
+                   else { 'libSkiaSharp.so' }
+        $nativePath = Join-Path $taskDirectory "runtimes\$rid\native\$library"
+        if (-not (Test-Path -LiteralPath $nativePath -PathType Leaf)) {
+            throw "SDK package is missing native asset for $rid."
+        }
+    }
+    foreach ($architecture in @('x86', 'x64', 'arm64')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $resolvedSdkPackageDirectory "tasks\net472\$architecture\libSkiaSharp.dll") -PathType Leaf)) {
+            throw "SDK package is missing the framework native asset for $architecture."
+        }
+    }
+    foreach ($framework in @('net10.0', 'net472')) {
+        foreach ($notice in @('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $resolvedSdkPackageDirectory "tasks\$framework\licenses\SkiaSharp\$notice") -PathType Leaf)) {
+                throw "SDK package is missing the $framework SkiaSharp $notice."
+            }
+        }
+    }
 
     if (-not [string]::IsNullOrWhiteSpace($UnsupportedCoreMSBuild)) {
         if (-not (Test-Path -LiteralPath $UnsupportedCoreMSBuild -PathType Leaf)) {
