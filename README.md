@@ -101,8 +101,9 @@ host, pass `-UnsupportedCoreMSBuild <path-to-older-SDK-MSBuild.dll>`.
 `test\SmokeTestApp` is an executable referencing the resource library; it checks
 string and binary resource values when run. Deployment and runtime validation
 are not yet automated. The library's
-`NanoSmokeCoreLibraryVersion` property permits testing a specific CoreLibrary
-candidate; configure and verify the corresponding package feed separately.
+`NanoSmokeCoreLibraryVersion` and `NanoSmokeResourceManagerVersion` properties
+permit testing a compatible pair of package candidates; configure and verify the
+corresponding package feed separately.
 
 After building the library with an MDP that supports resource imports, check
 both generated resource files in its PE with:
