@@ -41,6 +41,12 @@ with the limitations in Microsoft's [SDK and Visual Studio compatibility matrix]
 10.0.4xx requires Visual Studio 2026/MSBuild 18 or later. This does not change
 the extension's legacy project support.
 
+nanoFramework projects disable ClickOnce manifest generation by default; set
+`GenerateManifests` explicitly in a project if it is required.
+
+Deployment `.bin` bundles are generated only for executable projects. Library
+builds preserve their managed DLLs and emit separate `.pe` and `.pdbx` files.
+
 Or pin the SDK version in `global.json`:
 
 ```json
@@ -83,9 +89,41 @@ The `SmokeTest` project is a library, so its smoke test is to build it with the 
 
 The runner packs the SDK into `test\SmokeTest\artifacts`, invokes `Create-NuGetConfig.ps1`, restores and builds the project, and runs `Verify-Parity.ps1`. It restores packages into a fresh isolated NuGet cache and verifies the cached SDK package hash matches the just-packed `.nupkg`. It temporarily updates the SDK pin and `NuGet.Config` for SDK resolution, then restores both checked-in files. Resource parity validation requires Visual Studio Build Tools.
 
+The runner temporarily clears `NF_MDP_MSBUILDTASK_PATH` and `NF_MSBUILDTASK_PATH`
+so the packaged tasks are used, and restores them afterward. The generated
+`global.json` retains the smoke project's .NET SDK selection, or uses the
+repository's selection when none is specified.
+
 To qualify an unpublished MDP candidate, pass `-MdpPackageDirectory <feed>` and
 `-MdpVersion <version>` to the runner. To also check rejection of an older Core
 host, pass `-UnsupportedCoreMSBuild <path-to-older-SDK-MSBuild.dll>`.
+
+`test\SmokeTestApp` is an executable referencing the resource library; it checks
+string and binary resource values when run. Deployment and runtime validation
+are not yet automated. The library's
+`NanoSmokeCoreLibraryVersion` property permits testing a specific CoreLibrary
+candidate; configure and verify the corresponding package feed separately.
+
+After building the library with an MDP that supports resource imports, check
+both generated resource files in its PE with:
+
+```powershell
+.\test\SmokeTest\Verify-SmokePeResources.ps1 `
+    -PePath .\test\SmokeTest\bin\Debug\netnano1.0\SmokeTest.pe `
+    -ResourcePaths @(
+        '.\test\SmokeTest\obj\Debug\netnano1.0\SmokeTest.Resources.nanoresources',
+        '.\test\SmokeTest\obj\Debug\netnano1.0\SmokeTest.RuntimeChecks.nanoresources'
+    )
+```
+
+To check that library DLLs remain untouched and executable bundles retain their
+alignment, run against an extracted SDK package:
+
+```powershell
+.\test\SmokeTest\Test-BinaryOutput.ps1 -TasksDirectory C:\temp\sdk\tasks\net10.0
+```
+
+For Visual Studio MSBuild, use `tasks\net472` and supply `-MSBuildPath`.
 
 ### Resource image backend
 
@@ -118,14 +156,18 @@ MDP remains responsible for importing precompiled resources into the final PE;
 it does not need a SkiaSharp port. Check that boundary independently:
 
 ```powershell
-.\test\SmokeTest\Verify-PeResources.ps1 -PePath test\SmokeTest\bin\Release\netnano1.0\SmokeTest.pe -ResourcePath test\SmokeTest\obj\Release\netnano1.0\SmokeTest.Resources.nanoresources
+.\test\SmokeTest\Verify-SmokePeResources.ps1 `
+    -PePath test\SmokeTest\bin\Release\netnano1.0\SmokeTest.pe `
+    -ResourcePaths @(
+        'test\SmokeTest\obj\Release\netnano1.0\SmokeTest.Resources.nanoresources',
+        'test\SmokeTest\obj\Release\netnano1.0\SmokeTest.RuntimeChecks.nanoresources'
+    )
 ```
 
-This verifier targets the single-resource-file, little-endian NFMRK2 smoke
-assembly. MDP `4.0.0-preview.132` currently produces empty resource tables for
-this SDK fixture, even though `.nanoresources` generation and parity pass.
-Correcting that pre-existing import gap is separate from changing the image
-backend. Legacy MDP/VS resource converters remain untouched.
+This verifier checks both resource files and their payloads in the little-endian
+NFMRK2 smoke assembly. The SDK defaults to MDP `4.0.0-preview.146`, which includes
+resource imports and disposal of resolver-owned dependency assemblies.
+Legacy MDP/VS resource converters remain untouched.
 Unset `NF_MDP_MSBUILDTASK_PATH` when qualifying the published MDP package;
 otherwise a local developer override bypasses that package.
 

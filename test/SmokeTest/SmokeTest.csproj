@@ -5,6 +5,7 @@
     <RootNamespace>SmokeTest</RootNamespace>
     <AssemblyName>SmokeTest</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NanoSmokeCoreLibraryVersion Condition="'$(NanoSmokeCoreLibraryVersion)' == ''">2.0.0-preview.52</NanoSmokeCoreLibraryVersion>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -13,8 +14,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="nanoFramework.CoreLibrary" Version="2.0.0-preview.52" />
+    <PackageReference Include="nanoFramework.CoreLibrary" Version="$(NanoSmokeCoreLibraryVersion)" />
     <PackageReference Include="nanoFramework.ResourceManager" Version="2.0.0-preview.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Update="RuntimeChecks.resx">
+      <Generator>nFResXFileCodeGenerator</Generator>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

@@ -7,8 +7,10 @@ Finds the nanoFramework.NET.Sdk package in PackageDirectory and writes global.js
 NuGet.Azdo.Config, and the NuGet.Config used by the MSBuild SDK resolver to
 SmokeTestDirectory. The local package source is restricted to the SDK package; an
 optional local MDP package source is restricted to the MDP task package. Other
-packages use nuget.org. Use Run-SmokeTest.ps1 for a local run that restores
-the tracked global.json and NuGet.Config afterward.
+packages use nuget.org. The .NET SDK selection is preserved from the existing
+smoke global.json, or inherited from the repository global.json when absent.
+Use Run-SmokeTest.ps1 for a local run that restores the tracked global.json and
+NuGet.Config afterward.
 
 .EXAMPLE
 .\Create-NuGetConfig.ps1 -PackageDirectory .\artifacts -UsePackageVersion -ForceGlobalJson -ForceNuGetConfig
@@ -97,14 +99,6 @@ if (-not [string]::IsNullOrWhiteSpace($MdpPackageDirectory)) {
     )
 }
 
-$smokeGlobalJson = @(
-    '{'
-    '  "msbuild-sdks": {'
-    "    ""nanoFramework.NET.Sdk"": ""$sdkVersion"""
-    '  }'
-    '}'
-)
-
 $nugetConfig = @(
     '<?xml version="1.0" encoding="utf-8"?>'
     '<configuration>'
@@ -128,22 +122,42 @@ $nugetConfig = @(
 
 $globalJsonPath = Join-Path $resolvedSmokeTestDirectory 'global.json'
 $existingSdkVersion = $null
+$dotnetSdk = $null
+$globalJsonNeedsSdk = $true
 
 if (Test-Path -LiteralPath $globalJsonPath) {
     $existingGlobalJson = Get-Content -LiteralPath $globalJsonPath -Raw | ConvertFrom-Json -ErrorAction Stop
     $existingSdkVersion = $existingGlobalJson.'msbuild-sdks'.'nanoFramework.NET.Sdk'
+    if ($null -ne $existingGlobalJson.PSObject.Properties['sdk']) {
+        $dotnetSdk = $existingGlobalJson.sdk
+        $globalJsonNeedsSdk = $false
+    }
 
     if ($existingSdkVersion -ne $sdkVersion -and -not $ForceGlobalJson) {
         throw "global.json already pins nanoFramework.NET.Sdk to '$existingSdkVersion'. Pass -ForceGlobalJson to replace it with '$sdkVersion'."
     }
 }
 
+if ($null -eq $dotnetSdk) {
+    $repositoryGlobalJson = Join-Path $PSScriptRoot '..\..\global.json'
+    $repositorySettings = Get-Content -LiteralPath $repositoryGlobalJson -Raw | ConvertFrom-Json -ErrorAction Stop
+    $dotnetSdk = $repositorySettings.sdk
+    if ($null -eq $dotnetSdk) {
+        throw "The repository global.json does not specify a .NET SDK: $repositoryGlobalJson"
+    }
+}
+
+$smokeGlobalJson = [ordered]@{
+    sdk = $dotnetSdk
+    'msbuild-sdks' = [ordered]@{ 'nanoFramework.NET.Sdk' = $sdkVersion }
+} | ConvertTo-Json -Depth 10
+
 $sdkResolverConfigPath = Join-Path $resolvedSmokeTestDirectory 'NuGet.Config'
 if ((Test-Path -LiteralPath $sdkResolverConfigPath) -and -not $ForceNuGetConfig) {
     throw "NuGet.Config already exists. Pass -ForceNuGetConfig to replace it with the local SDK package source."
 }
 
-if (-not (Test-Path -LiteralPath $globalJsonPath) -or $existingSdkVersion -ne $sdkVersion -or $ForceGlobalJson) {
+if (-not (Test-Path -LiteralPath $globalJsonPath) -or $existingSdkVersion -ne $sdkVersion -or $globalJsonNeedsSdk -or $ForceGlobalJson) {
     $smokeGlobalJson | Set-Content -LiteralPath $globalJsonPath -Encoding utf8
 }
 

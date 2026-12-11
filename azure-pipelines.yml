@@ -332,7 +332,7 @@ stages:
       inputs:
         targetType: inline
         script: |
-          $expectedHash = '0xDB9A80D9'
+          $expectedHash = '0xFB76FA1E'
           $actualHash = $env:NF_NATIVE_CONTRACT_HASH
 
           if ($actualHash -ine $expectedHash)

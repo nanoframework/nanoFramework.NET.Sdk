@@ -70,7 +70,6 @@
     <UseVSHostingProcess>false</UseVSHostingProcess>
     <DebuggerFlavor>NanoDebugger</DebuggerFlavor>
     <GenerateTargetFrameworkAttribute>true</GenerateTargetFrameworkAttribute>
-    <GenerateManifests>true</GenerateManifests>
   </PropertyGroup>
 
   <!--
