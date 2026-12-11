@@ -3,10 +3,19 @@
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <NanoSmokeCoreLibraryVersion Condition="'$(NanoSmokeCoreLibraryVersion)' == ''">2.0.0-preview.125</NanoSmokeCoreLibraryVersion>
+    <NanoSmokeResourceManagerVersion Condition="'$(NanoSmokeResourceManagerVersion)' == ''">2.0.0-preview.19</NanoSmokeResourceManagerVersion>
+    <UseSourcePath>true</UseSourcePath>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="nanoFramework.CoreLibrary" Version="$(NanoSmokeCoreLibraryVersion)" />
+    <PackageReference Include="nanoFramework.ResourceManager" Version="$(NanoSmokeResourceManagerVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Update="DeviceResources.resx">
+      <Generator>nFResXFileCodeGenerator</Generator>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

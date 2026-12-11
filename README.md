@@ -106,9 +106,10 @@ permit testing a compatible pair of package candidates; configure and verify the
 corresponding package feed separately.
 
 For VS deployment and debugging, `test\DeviceSmokeTest\DeviceSmokeTest.slnx`
-contains a separate managed-only application and library, including generic type
-checks. It does not reference the native-method `SmokeTest` fixture. From the
-repository root, pack the SDK into the solution's local package source:
+contains a separate application and library, including generic type, string and
+binary resource checks. It does not reference the native-method `SmokeTest`
+fixture. From the repository root, pack the SDK into the solution's local package
+source:
 
 ```powershell
 dotnet pack nanoFramework.NET.Sdk\nanoFramework.NET.Sdk.csproj -c Release `
@@ -122,12 +123,19 @@ environment variable overrides that location. After repacking an SDK with the
 same version, remove only that version's
 `.packages\nanoframework.net.sdk\<version>` cache directory before reopening
 the solution, so NuGet resolves the new package.
+For packaged-task testing, start Visual Studio without `NF_MDP_MSBUILDTASK_PATH`
+and `NF_MSBUILDTASK_PATH` set. These overrides can select local task builds
+instead, including an older MetadataProcessor that silently omits resources.
+After changing an override, rebuild the solution so existing PE files are
+regenerated.
 Open the solution in Visual Studio 2026, select `DeviceSmokeApp` as the startup
-project, and deploy to a device with a compatible CoreLibrary native contract.
-The app prints `DeviceSmokeApp: basic and generic checks passed.` on success and
-throws an exception if a check fails. Set a breakpoint in `Program.Main` to
-exercise debugging. Override `NanoSmokeCoreLibraryVersion` if the device requires
-a different compatible package.
+project, and deploy to a device with compatible CoreLibrary and ResourceManager
+native contracts. The app prints
+`DeviceSmokeApp: basic, generic and resource checks passed.` on success and throws
+an exception if a check fails. Set a breakpoint in `Program.Main` to
+exercise debugging. Override `NanoSmokeCoreLibraryVersion` and
+`NanoSmokeResourceManagerVersion` if the device requires different compatible
+packages. Image resources are not exercised by this device-independent fixture.
 
 After building the library with an MDP that supports resource imports, check
 both generated resource files in its PE with:

@@ -15,6 +15,27 @@ namespace DeviceSmokeLibrary
 
             return total;
         }
+
+        public static bool VerifyResources()
+        {
+            string greeting = DeviceResources.GetString(DeviceResources.StringResources.Greeting);
+            byte[] data = DeviceResources.GetBytes(DeviceResources.BinaryResources.Bytes);
+
+            if (greeting != "nanoFramework device resources" || data == null || data.Length != 8)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < data.Length; i++)
+            {
+                if (data[i] != i + 1)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     public class Box<T>

@@ -26,7 +26,12 @@ namespace DeviceSmokeApp
                 throw new Exception("Generic type check failed.");
             }
 
-            Debug.WriteLine("DeviceSmokeApp: basic and generic checks passed.");
+            if (!SmokeChecks.VerifyResources())
+            {
+                throw new Exception("String and binary resource check failed.");
+            }
+
+            Debug.WriteLine("DeviceSmokeApp: basic, generic and resource checks passed.");
 
             Thread.Sleep(Timeout.Infinite);
         }
