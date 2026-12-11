@@ -35,7 +35,7 @@ try {
 
     [Environment]::SetEnvironmentVariable('NF_MDP_MSBUILDTASK_PATH', 'mdp-override', 'Process')
     [Environment]::SetEnvironmentVariable('NF_MSBUILDTASK_PATH', 'tasks-override', 'Process')
-    function global:dotnet {
+    function script:dotnet {
         if ($env:NF_MDP_MSBUILDTASK_PATH -or $env:NF_MSBUILDTASK_PATH) {
             throw 'The smoke runner retained a task-path override.'
         }
@@ -59,7 +59,6 @@ try {
     Write-Host 'Smoke isolation checks passed.'
 }
 finally {
-    Remove-Item Function:\dotnet -ErrorAction SilentlyContinue
     [Environment]::SetEnvironmentVariable('NF_MDP_MSBUILDTASK_PATH', $originalMdp, 'Process')
     [Environment]::SetEnvironmentVariable('NF_MSBUILDTASK_PATH', $originalTasks, 'Process')
     if (Test-Path -LiteralPath $root) {
