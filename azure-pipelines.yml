@@ -253,7 +253,7 @@ stages:
       inputs:
         targetType: filePath
         filePath: 'test/SmokeTest/Create-NuGetConfig.ps1'
-        arguments: '-PackageDirectory "$(Build.ArtifactStagingDirectory)" -SmokeTestDirectory "$(Build.SourcesDirectory)\test\SmokeTest" -ForceGlobalJson -ForceNuGetConfig'
+        arguments: '-PackageDirectory "$(Build.ArtifactStagingDirectory)" -SmokeTestDirectory "$(Build.SourcesDirectory)\test\SmokeTest" -UsePackageVersion -ForceGlobalJson -ForceNuGetConfig'
 
     - task: PowerShell@2
       displayName: Isolate SmokeTest NuGet package cache
