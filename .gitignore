@@ -71,3 +71,4 @@ TestResult.xml
 .DS_Store
 test/SmokeTest/Stubs
 test/SmokeTest/NuGet.Azdo.Config
+test/DeviceSmokeTest/.packages/

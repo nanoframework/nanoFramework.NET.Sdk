@@ -105,6 +105,30 @@ are not yet automated. The library's
 permit testing a compatible pair of package candidates; configure and verify the
 corresponding package feed separately.
 
+For VS deployment and debugging, `test\DeviceSmokeTest\DeviceSmokeTest.slnx`
+contains a separate managed-only application and library, including generic type
+checks. It does not reference the native-method `SmokeTest` fixture. From the
+repository root, pack the SDK into the solution's local package source:
+
+```powershell
+dotnet pack nanoFramework.NET.Sdk\nanoFramework.NET.Sdk.csproj -c Release `
+    -o .\test\DeviceSmokeTest\artifacts
+```
+
+The solution's `global.json` pins the SDK package version. If the locally packed
+SDK has a different version, update that pin before opening the solution. NuGet
+uses the solution's `.packages` directory as its cache; a `NUGET_PACKAGES`
+environment variable overrides that location. After repacking an SDK with the
+same version, remove only that version's
+`.packages\nanoframework.net.sdk\<version>` cache directory before reopening
+the solution, so NuGet resolves the new package.
+Open the solution in Visual Studio 2026, select `DeviceSmokeApp` as the startup
+project, and deploy to a device with a compatible CoreLibrary native contract.
+The app prints `DeviceSmokeApp: basic and generic checks passed.` on success and
+throws an exception if a check fails. Set a breakpoint in `Program.Main` to
+exercise debugging. Override `NanoSmokeCoreLibraryVersion` if the device requires
+a different compatible package.
+
 After building the library with an MDP that supports resource imports, check
 both generated resource files in its PE with:
 

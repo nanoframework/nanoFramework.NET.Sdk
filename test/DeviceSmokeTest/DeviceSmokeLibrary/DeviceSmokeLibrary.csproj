@@ -1,0 +1,12 @@
+<Project Sdk="nanoFramework.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <NanoSmokeCoreLibraryVersion Condition="'$(NanoSmokeCoreLibraryVersion)' == ''">2.0.0-preview.125</NanoSmokeCoreLibraryVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="nanoFramework.CoreLibrary" Version="$(NanoSmokeCoreLibraryVersion)" />
+  </ItemGroup>
+
+</Project>

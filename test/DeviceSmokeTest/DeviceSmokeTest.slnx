@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="DeviceSmokeApp/DeviceSmokeApp.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="DeviceSmokeLibrary/DeviceSmokeLibrary.csproj" />
+</Solution>

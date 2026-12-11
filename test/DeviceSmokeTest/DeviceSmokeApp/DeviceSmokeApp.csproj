@@ -1,0 +1,11 @@
+<Project Sdk="nanoFramework.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeviceSmokeLibrary\DeviceSmokeLibrary.csproj" />
+  </ItemGroup>
+
+</Project>
