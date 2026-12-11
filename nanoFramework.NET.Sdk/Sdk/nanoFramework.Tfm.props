@@ -60,6 +60,7 @@
     <NoStdLib>true</NoStdLib>
     <NoCompilerStandardLib>true</NoCompilerStandardLib>
     <AddAdditionalExplicitAssemblyReferences>false</AddAdditionalExplicitAssemblyReferences>
+    <GenerateManifests Condition="'$(GenerateManifests)' == ''">false</GenerateManifests>
 
     <!-- Disable .NET Framework-specific features -->
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>

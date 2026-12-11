@@ -57,7 +57,7 @@
   <!--  Auto-inject MetadataProcessor package reference             -->
   <!-- ============================================================ -->
   <PropertyGroup>
-    <NanoMdpVersion Condition="'$(NanoMdpVersion)' == ''">4.0.0-preview.132</NanoMdpVersion>
+    <NanoMdpVersion Condition="'$(NanoMdpVersion)' == ''">4.0.0-preview.146</NanoMdpVersion>
   </PropertyGroup>
   <ItemGroup Condition="'$(NF_MDP_MSBUILDTASK_PATH)' == ''">
     <PackageReference Include="nanoFramework.Tools.MetadataProcessor.MsBuildTask"

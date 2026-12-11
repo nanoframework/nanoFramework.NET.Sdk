@@ -17,9 +17,7 @@
 
     Ordering (hooked via AfterTargets, see nanoFramework.Mdp.targets):
       GenerateNanoPeFile                         (.pe / .pdbx in intermediate dir)
-        -> NanoGenerateBinaryOutput              (deployable .bin; runs BEFORE the
-                                                  standard copy so a library's OutDir
-                                                  .dll is left intact afterwards)
+        -> NanoGenerateBinaryOutput              (deployable .bin for executables)
         -> NanoReportNativeContractHash          (surface $(NanoNativeContractHash))
       CopyFilesToOutputDirectory (Microsoft.NET.Sdk)
         -> NanoCopyOutputFiles                   (.pe / .pdbx -> OutDir)
@@ -40,14 +38,12 @@
   <!-- ============================================================ -->
   <!--  Binary output                                               -->
   <!--  Runs after the PE is emitted and BEFORE                     -->
-  <!--  CopyFilesToOutputDirectory: for executables it produces the -->
-  <!--  deployable .bin; for libraries it writes a transient blob   -->
-  <!--  over OutDir\<name>.dll which the standard copy then         -->
-  <!--  overwrites with the real managed assembly.                  -->
+  <!--  CopyFilesToOutputDirectory: produces the deployable .bin    -->
+  <!--  for executables only, leaving managed library DLLs intact.  -->
   <!-- ============================================================ -->
   <Target Name="NanoGenerateBinaryOutput"
           AfterTargets="GenerateNanoPeFile"
-          Condition="'$(NanoIsCoreLibrary)' != 'True'"
+          Condition="'$(NanoIsCoreLibrary)' != 'True' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')"
           DependsOnTargets="ResolveReferences">
     <GenerateBinaryOutputTask
         AssemblyPE="$(_NanoMdpCompileOutput)"

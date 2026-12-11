@@ -36,6 +36,8 @@ $globalJsonExisted = Test-Path -LiteralPath $globalJsonPath
 $sdkResolverConfigExisted = Test-Path -LiteralPath $sdkResolverConfigPath
 $nugetConfigExisted = Test-Path -LiteralPath $nugetConfigPath
 $originalNuGetPackages = $env:NUGET_PACKAGES
+$originalMdpTaskPath = $env:NF_MDP_MSBUILDTASK_PATH
+$originalBuildTaskPath = $env:NF_MSBUILDTASK_PATH
 $isolatedNuGetPackages = Join-Path ([System.IO.Path]::GetTempPath()) ('nf-smoketest-nuget-' + [Guid]::NewGuid().ToString('N'))
 $globalJsonBackup = if ($globalJsonExisted) {
     [System.IO.File]::ReadAllBytes($globalJsonPath)
@@ -59,13 +61,17 @@ else {
 $null = New-Item -ItemType Directory -Path $PackageDirectory -Force
 $resolvedPackageDirectory = (Resolve-Path -LiteralPath $PackageDirectory).Path
 
-Push-Location $PSScriptRoot
+Push-Location $repositoryDirectory
 try {
+    [Environment]::SetEnvironmentVariable('NF_MDP_MSBUILDTASK_PATH', $null, 'Process')
+    [Environment]::SetEnvironmentVariable('NF_MSBUILDTASK_PATH', $null, 'Process')
+
     & dotnet pack $sdkProject --configuration $Configuration --output $resolvedPackageDirectory
     if ($LASTEXITCODE -ne 0) {
         throw "Packing the SDK failed with exit code $LASTEXITCODE."
     }
 
+    Set-Location $PSScriptRoot
     & (Join-Path $PSScriptRoot 'Create-NuGetConfig.ps1') `
         -PackageDirectory $resolvedPackageDirectory `
         -SmokeTestDirectory $PSScriptRoot `
@@ -190,6 +196,8 @@ try {
 }
 finally {
     try {
+        [Environment]::SetEnvironmentVariable('NF_MDP_MSBUILDTASK_PATH', $originalMdpTaskPath, 'Process')
+        [Environment]::SetEnvironmentVariable('NF_MSBUILDTASK_PATH', $originalBuildTaskPath, 'Process')
         if ($null -eq $originalNuGetPackages) {
             Remove-Item Env:\NUGET_PACKAGES -ErrorAction SilentlyContinue
         }
