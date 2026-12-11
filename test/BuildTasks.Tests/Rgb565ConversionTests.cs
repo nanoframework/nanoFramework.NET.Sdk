@@ -115,10 +115,20 @@ namespace nanoFramework.Tools.BuildTasks.Tests
         }
 
         [TestMethod]
+        [DataRow("BM")]
+        [DataRow("BMhello world this is binary")]
+        public void IsSupportedBitmap_BinaryWithBmpPrefix_ReturnsFalse(string value)
+        {
+            Assert.IsFalse(CrossPlatformBitmap.IsSupportedBitmap(System.Text.Encoding.ASCII.GetBytes(value)));
+        }
+
+        [TestMethod]
         public void IsSupportedBitmap_CorruptSupportedHeader_DoesNotFallBackToBinary()
         {
+            byte[] bmp = MakeOnePxBmp(0, 0, 0);
+            Array.Resize(ref bmp, 18);
             Assert.ThrowsExactly<ArgumentException>(() =>
-                CrossPlatformBitmap.IsSupportedBitmap(new byte[] { 0x42, 0x4D, 0, 0 }));
+                CrossPlatformBitmap.IsSupportedBitmap(bmp));
         }
 
         [TestMethod]
@@ -223,6 +233,18 @@ namespace nanoFramework.Tools.BuildTasks.Tests
             byte[] bmp = MakeOnePxBmp(0, 0, 0);
             Buffer.BlockCopy(BitConverter.GetBytes(65536), 0, bmp, 18, 4);
             Assert.ThrowsExactly<ArgumentException>(() => CrossPlatformBitmap.GenerateBitmapResourceData(bmp));
+        }
+
+        [TestMethod]
+        [DataRow(8192, 8193)]
+        [DataRow(32768, 32768)]
+        public void GenerateBitmapResourceData_OversizedPixelBuffer_FailsWithDimensionError(int width, int height)
+        {
+            byte[] bmp = MakeOnePxBmp(0, 0, 0);
+            Buffer.BlockCopy(BitConverter.GetBytes(width), 0, bmp, 18, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(height), 0, bmp, 22, 4);
+            var error = Assert.ThrowsExactly<ArgumentException>(() => CrossPlatformBitmap.GenerateBitmapResourceData(bmp));
+            Assert.AreEqual("bitmap dimensions out of range", error.Message);
         }
 
         // ─── helpers ───────────────────────────────────────────────────────────────

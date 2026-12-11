@@ -153,13 +153,17 @@ namespace nanoFramework.Tools.BuildTasks.Tests
         }
 
         [TestMethod]
-        public void ReadWrite_BinaryBlobFileRef_EmittedAsBinaryResource()
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ReadWrite_BinaryBlobFileRef_EmittedAsBinaryResource(bool bmpPrefix)
         {
             string dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             Directory.CreateDirectory(dir);
             try
             {
-                byte[] blob = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
+                byte[] blob = bmpPrefix
+                    ? new byte[] { 0x42, 0x4D }
+                    : new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
                 File.WriteAllBytes(Path.Combine(dir, "data.bin"), blob);
 
                 string resxBody = @"

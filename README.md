@@ -95,6 +95,7 @@ original encoded bytes. Framework Bitmap/Icon RESX objects retain their existing
 serialization adapters. Other formats remain binary resources. The shared conversion
 preserves the former modern-.NET quantization, intentionally replacing legacy
 GDI+ dithering, padded-row copying, and JPEG/GIF re-encoding.
+Decoded image buffers are limited to 256 MiB; larger images fail resource processing.
 
 SkiaSharp is build-host tooling, not a device dependency. The SDK bundles its
 MIT license and native third-party notices. Modern tasks include Windows

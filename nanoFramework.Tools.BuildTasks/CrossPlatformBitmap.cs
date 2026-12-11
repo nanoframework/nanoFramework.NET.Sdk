@@ -13,6 +13,8 @@ namespace nanoFramework.Tools
 {
     internal static class CrossPlatformBitmap
     {
+        private const long MaxDecodedPixelBytes = 256L * 1024 * 1024;
+
         internal static bool IsSupportedBitmap(byte[] rawValue)
         {
             using (SKCodec codec = CreateCodec(rawValue))
@@ -32,14 +34,16 @@ namespace nanoFramework.Tools
 
                 int width = codec.Info.Width;
                 int height = codec.Info.Height;
-                if (width <= 0 || height <= 0 || width > ushort.MaxValue || height > ushort.MaxValue)
+                long pixelBytes = (long)width * height * 4;
+                if (width <= 0 || height <= 0 || width > ushort.MaxValue || height > ushort.MaxValue ||
+                    pixelBytes > MaxDecodedPixelBytes)
                 {
                     throw new ArgumentException("bitmap dimensions out of range");
                 }
 
                 // Decode even when preserving encoded bytes, so incomplete images fail the build.
                 SKImageInfo info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-                byte[] pixels = new byte[checked(width * height * 4)];
+                byte[] pixels = new byte[(int)pixelBytes];
                 GCHandle pixelHandle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
                 try
                 {
@@ -105,7 +109,10 @@ namespace nanoFramework.Tools
                 // SKCodec owns the stream, including when creation returns null.
                 SKCodec codec = SKCodec.Create(new MemoryStream(rawValue, writable: false), out SKCodecResult result);
                 bool supportedSignature =
-                    (rawValue.Length >= 2 && rawValue[0] == 0x42 && rawValue[1] == 0x4D) ||
+                    (rawValue.Length >= 18 && rawValue[0] == 0x42 && rawValue[1] == 0x4D &&
+                        rawValue[15] == 0 && rawValue[16] == 0 && rawValue[17] == 0 &&
+                        (rawValue[14] == 12 || rawValue[14] == 40 || rawValue[14] == 52 ||
+                         rawValue[14] == 56 || rawValue[14] == 64 || rawValue[14] == 108 || rawValue[14] == 124)) ||
                     (rawValue.Length >= 3 && rawValue[0] == 0xFF && rawValue[1] == 0xD8 && rawValue[2] == 0xFF) ||
                     (rawValue.Length >= 6 && rawValue[0] == 'G' && rawValue[1] == 'I' && rawValue[2] == 'F' &&
                         rawValue[3] == '8' && (rawValue[4] == '7' || rawValue[4] == '9') && rawValue[5] == 'a');
