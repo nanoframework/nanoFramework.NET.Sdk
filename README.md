@@ -33,6 +33,15 @@ dotnet build
 dotnet pack
 ```
 
+For SDK-generated NuGet metadata, packing a project with native methods appends
+its native contract hash to the description and adds an `nfnc-` tag. Managed-only
+projects receive neither. `dotnet pack --no-build` requires an existing build of
+the same configuration and target framework; missing or inconsistent build
+PE files are rejected. The hash is read from the generated PE; no CI variable
+or hash sidecar is required. This integration requires a single target framework and
+does not add native metadata to a custom `NuspecFile`. An existing `nfnc-` tag
+must match the project's native contract, and is rejected for managed-only projects.
+
 The SDK's modern build tasks require an MSBuild host running .NET 10 or later;
 installing the runtime alone does not upgrade an older `dotnet` SDK's MSBuild.
 Framework MSBuild uses the separate `net472` task payload. The SDK's source build
@@ -176,6 +185,10 @@ alignment, run against an extracted SDK package:
 ```
 
 For Visual Studio MSBuild, use `tasks\net472` and supply `-MSBuildPath`.
+
+To test native contract package metadata against a locally packed SDK, run
+`.\test\SmokeTest\Test-PackageNativeContract.ps1 -PackageDirectory <feed>`.
+Pass `-MSBuildPath <path>` to include Visual Studio MSBuild.
 
 ### Resource image backend
 

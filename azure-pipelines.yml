@@ -336,7 +336,12 @@ stages:
         targetType: inline
         script: |
           $expectedHash = '0xFB76FA1E'
-          $actualHash = $env:NF_NATIVE_CONTRACT_HASH
+          $pe = [IO.File]::ReadAllBytes("$(Build.SourcesDirectory)\test\SmokeTest\bin\$(buildConfiguration)\netnano1.0\SmokeTest.pe")
+          if ($pe.Length -lt 24 -or [Text.Encoding]::ASCII.GetString($pe, 0, 8) -cne "NFMRK2`0`0")
+          {
+            throw 'Invalid SmokeTest nanoFramework PE header.'
+          }
+          $actualHash = '0x{0:X8}' -f [BitConverter]::ToUInt32($pe, 20)
 
           if ($actualHash -ine $expectedHash)
           {

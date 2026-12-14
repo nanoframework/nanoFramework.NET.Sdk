@@ -11,14 +11,13 @@
              Incorrect changes will break .NET nanoFramework project builds.
     ********************************************************************************
 
-    Produces the deployable binary (GenerateBinaryOutputTask), surfaces the native
-    contract hash, copies the .pe / .pdbx artifacts to the output directory, and
+    Produces the deployable binary (GenerateBinaryOutputTask), adds native contract
+    metadata to packages, copies the .pe / .pdbx artifacts to the output directory, and
     cleans the generated nanoFramework files.
 
     Ordering (hooked via AfterTargets, see nanoFramework.Mdp.targets):
       GenerateNanoPeFile                         (.pe / .pdbx in intermediate dir)
         -> NanoGenerateBinaryOutput              (deployable .bin for executables)
-        -> NanoReportNativeContractHash          (surface $(NanoNativeContractHash))
       CopyFilesToOutputDirectory (Microsoft.NET.Sdk)
         -> NanoCopyOutputFiles                   (.pe / .pdbx -> OutDir)
         -> _NanoCopyReferencesToIntermediate
@@ -32,6 +31,12 @@
              Condition="'$(NF_MSBUILDTASK_PATH)' == ''"
              AssemblyFile="$(_NanoBuildTasksDir)nanoFramework.Tools.BuildTasks.dll" />
   <UsingTask TaskName="nanoFramework.Tools.GenerateBinaryOutputTask"
+             Condition="'$(NF_MSBUILDTASK_PATH)' != ''"
+             AssemblyFile="$(NF_MSBUILDTASK_PATH)\nanoFramework.Tools.BuildTasks.dll" />
+  <UsingTask TaskName="nanoFramework.Tools.ReadNanoNativeContractTask"
+             Condition="'$(NF_MSBUILDTASK_PATH)' == ''"
+             AssemblyFile="$(_NanoBuildTasksDir)nanoFramework.Tools.BuildTasks.dll" />
+  <UsingTask TaskName="nanoFramework.Tools.ReadNanoNativeContractTask"
              Condition="'$(NF_MSBUILDTASK_PATH)' != ''"
              AssemblyFile="$(NF_MSBUILDTASK_PATH)\nanoFramework.Tools.BuildTasks.dll" />
 
@@ -53,30 +58,38 @@
     </GenerateBinaryOutputTask>
   </Target>
 
-  <!-- ============================================================ -->
-  <!--  Surface the native contract hash                            -->
-  <!--  Reads from the sidecar .nativecontracthash file written by  -->
-  <!--  GenerateNanoPeFile so it works on incremental builds where  -->
-  <!--  the PE step is skipped and NanoNativeContractHash is not    -->
-  <!--  re-populated. Importance="High" ensures the ##vso logging   -->
-  <!--  command reaches the Azure Pipelines agent even when MSBuild -->
-  <!--  runs at minimal verbosity (/v:m).                           -->
-  <!--  NF_NATIVE_CONTRACT_HASH is a fixed external contract.       -->
-  <!-- ============================================================ -->
-  <Target Name="NanoReportNativeContractHash"
-          AfterTargets="GenerateNanoPeFile"
-          Condition="Exists('$(_NanoMdpCompileOutputNoExt).nativecontracthash')">
-    <ReadLinesFromFile File="$(_NanoMdpCompileOutputNoExt).nativecontracthash">
-      <Output TaskParameter="Lines" ItemName="_NanoNativeContractHashLines" />
-    </ReadLinesFromFile>
-    <PropertyGroup>
-      <_NanoNativeContractHashPersisted>@(_NanoNativeContractHashLines)</_NanoNativeContractHashPersisted>
+  <!-- Pack reads the hash from this project's generated PE -->
+  <Target Name="_NanoAddNativeContractToPackage"
+          BeforeTargets="_CalculateInputsOutputsForPack"
+          Condition="'$(IsPackable)' == 'true'">
+    <Error Condition="'$(TargetFrameworks)' != ''"
+           Text="nanoFramework package native contract metadata requires a single target framework." />
+    <Error Condition="!Exists('$(_NanoMdpCompileOutput)') or !Exists('$(_NanoOutputAssembly).pe')"
+           Text="The generated PE is missing for $(MSBuildProjectName). Build this project before packing." />
+    <GetFileHash Files="$(_NanoMdpCompileOutput)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_NanoPackageIntermediatePeHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(_NanoOutputAssembly).pe" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_NanoPackageOutputPeHash" />
+    </GetFileHash>
+    <ReadNanoNativeContractTask AssemblyPE="$(_NanoMdpCompileOutput)" PackageTags="$(PackageTags)">
+      <Output TaskParameter="NativeContractHash" PropertyName="_NanoPackageContractHash" />
+      <Output TaskParameter="HasNativeContractTag" PropertyName="_NanoPackageHasNativeTag" />
+    </ReadNanoNativeContractTask>
+    <Error Condition="'$(_NanoPackageIntermediatePeHash)' != '$(_NanoPackageOutputPeHash)'"
+           Text="The intermediate and output PE files do not match for $(MSBuildProjectName). Rebuild this project before packing." />
+    <Error Condition="'$(NuspecFile)' != '' and '$(_NanoPackageContractHash)' != '0x00000000'"
+           Text="Automatic native contract metadata is not supported with NuspecFile. Use SDK package metadata instead." />
+    <PropertyGroup Condition="'$(_NanoPackageContractHash)' != '0x00000000'">
+      <_NanoPackageDescription>$(PackageDescription)&#xA;This package requires a target with $(TargetName) native contract hash $(_NanoPackageContractHash).</_NanoPackageDescription>
+      <_NanoPackageTags Condition="'$(_NanoPackageHasNativeTag)' != 'true'">$(PackageTags);nfnc-$(_NanoPackageContractHash)</_NanoPackageTags>
+      <_NanoPackageTags Condition="'$(_NanoPackageHasNativeTag)' == 'true'">$(PackageTags)</_NanoPackageTags>
+      <PackageDescription>$(_NanoPackageDescription)</PackageDescription>
+      <PackageTags>$(_NanoPackageTags)</PackageTags>
     </PropertyGroup>
-    <Message Text="##vso[task.setvariable variable=NF_NATIVE_CONTRACT_HASH;]$(_NanoNativeContractHashPersisted)"
-             Importance="High"
-             Condition="'$(TF_BUILD)' == 'True'" />
-    <WriteLinesToFile File="$(GITHUB_ENV)" Lines="NF_NATIVE_CONTRACT_HASH=$(_NanoNativeContractHashPersisted)"
-                      Condition="'$(GITHUB_ACTIONS)' == 'True'" />
+    <ItemGroup>
+      <NuGetPackInput Include="$(_NanoMdpCompileOutput);$(_NanoOutputAssembly).pe" />
+    </ItemGroup>
   </Target>
 
   <!-- ============================================================ -->
