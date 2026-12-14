@@ -31,7 +31,7 @@
 
         ResolveReferences  ->  CoreCompile  ->  GenerateNanoPeFile (.pe/.pdbx)
                                                       |
-                              NanoGenerateBinaryOutput / NanoReportNativeContractHash
+                              NanoGenerateBinaryOutput
                                                       |
                               CopyFilesToOutputDirectory -> NanoCopyOutputFiles
 
@@ -129,7 +129,7 @@
              AssemblyFile="$(_NanoMdpTasksDir)nanoFramework.Tools.MetadataProcessor.MsBuildTask.dll" />
 
   <Target Name="_NanoCheckTaskHost"
-          BeforeTargets="PrepareForBuild;ResolveRuntimeDependencies;NanoGenerateResourceDesigner;NanoGenerateResources;GenerateNanoPeFile;NanoGenerateBinaryOutput"
+          BeforeTargets="PrepareForBuild;ResolveRuntimeDependencies;NanoGenerateResourceDesigner;NanoGenerateResources;GenerateNanoPeFile;NanoGenerateBinaryOutput;_NanoAddNativeContractToPackage"
           Condition="'$(MSBuildRuntimeType)' == 'Core' and $([System.Environment]::Version.Major) &lt; 10">
     <Error Code="NFSDK0003"
            Text="nanoFramework SDK tasks require a .NET 10 or later MSBuild host. Build with the .NET 10 SDK (or later), rather than an older dotnet SDK." />
@@ -241,24 +241,7 @@
     <ItemGroup>
       <FileWrites Include="$(_NanoMdpCompileOutput);$(_NanoMdpCompileOutputNoExt).pdbx" />
     </ItemGroup>
-
-    <!-- Persist the native contract hash to a sidecar file so NanoReportNativeContractHash
-         can read it on incremental builds when this target is skipped and NanoNativeContractHash
-         is not re-populated by the task output. Only written when the hash is
-         meaningful (non-empty and non-zero, meaning native methods are present). -->
-    <WriteLinesToFile File="$(_NanoMdpCompileOutputNoExt).nativecontracthash"
-                      Lines="$(NanoNativeContractHash)"
-                      Overwrite="true"
-                      Condition="'$(NanoNativeContractHash)' != '' and '$(NanoNativeContractHash)' != '0x00000000'" />
   </Target>
-
-  <!-- Register the native contract hash sidecar in FileWrites at evaluation time (not inside
-       the target) so IncrementalClean does not treat it as an orphan on subsequent
-       incremental builds where GenerateNanoPeFile is skipped and the interior
-       ItemGroup never runs. Exists() prevents a spurious empty entry on first build. -->
-  <ItemGroup Condition="Exists('$(_NanoMdpCompileOutputNoExt).nativecontracthash')">
-    <FileWrites Include="$(_NanoMdpCompileOutputNoExt).nativecontracthash" />
-  </ItemGroup>
 
   <!-- ============================================================ -->
   <!--  ResolveRuntimeDependencies                                  -->
