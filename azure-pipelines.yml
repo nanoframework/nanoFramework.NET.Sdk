@@ -475,6 +475,7 @@ stages:
         .\sign code azure-key-vault `
           "$(NanoReleasePackageName)" `
           --base-directory "$(Build.ArtifactStagingDirectory)" `
+          --recurse-containers=false `
           --description "$(Build.Repository.Name)" `
           --description-url "https://github.com/$(Build.Repository.Name)" `
           --azure-key-vault-tenant-id "$(SignTenantId)" `
