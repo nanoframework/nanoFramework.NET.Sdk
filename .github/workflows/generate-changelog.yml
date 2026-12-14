@@ -1,0 +1,100 @@
+# Copyright (c) .NET Foundation and Contributors
+# See LICENSE file in the project root for full license information.
+
+name: Generate Changelog
+run-name: Generate changelog
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag
+        required: true
+        type: string
+      from_tag:
+        description: Previous tag or initial commit (optional)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: changelog-${{ inputs.release_tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  compose_changelog:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate manual release
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [[ "$RELEASE_TAG" != v* ]]; then
+            echo "::error::Release tag must start with v"
+            exit 1
+          fi
+          gh release view "$RELEASE_TAG" --json tagName > /dev/null
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.event.release.tag_name }}
+          fetch-depth: 0
+
+      - name: Build changelog
+        id: changelog
+        uses: mikepenz/release-changelog-builder-action@v6
+        with:
+          configuration: '.github/.changelog-config.json'
+          fromTag: ${{ inputs.from_tag }}
+          toTag: ${{ inputs.release_tag || github.event.release.tag_name }}
+          failOnError: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update release notes
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+
+          start = "<!-- sdk-generated-changelog -->"
+          end = "<!-- /sdk-generated-changelog -->"
+          tag = os.environ["RELEASE_TAG"]
+          changelog = os.environ["CHANGELOG"].strip()
+          if not changelog:
+              raise ValueError("Generated changelog is empty")
+          body = subprocess.run(
+              ["gh", "release", "view", tag, "--json", "body", "--jq", '.body // ""'],
+              check=True, stdout=subprocess.PIPE, text=True,
+          ).stdout
+          if body.count(start) != body.count(end) or body.count(start) > 1:
+              raise ValueError("Release notes have invalid changelog markers")
+          block = f"{start}\n{changelog}\n{end}"
+          if start in body:
+              begin, finish = body.index(start), body.index(end)
+              if finish < begin:
+                  raise ValueError("Release notes have invalid changelog marker order")
+              notes = body[:begin] + block + body[finish + len(end):]
+          else:
+              notes = f"{body.rstrip()}\n\n{block}\n" if body.strip() else f"{block}\n"
+          with tempfile.TemporaryDirectory() as directory:
+              notes_file = Path(directory) / "notes.md"
+              notes_file.write_text(notes, encoding="utf-8", newline="\n")
+              subprocess.run(["gh", "release", "edit", tag, "--notes-file", str(notes_file)], check=True)
+          PY
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+          CHANGELOG: ${{ steps.changelog.outputs.changelog }}
