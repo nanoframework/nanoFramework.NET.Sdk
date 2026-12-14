@@ -7,6 +7,16 @@ run-name: Generate changelog
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag
+        required: true
+        type: string
+      from_tag:
+        description: Previous tag or initial commit (optional)
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -14,16 +24,30 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: changelog-${{ github.event.release.tag_name }}
+  group: changelog-${{ inputs.release_tag || github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
   compose_changelog:
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
+      - name: Validate manual release
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [[ "$RELEASE_TAG" != v* ]]; then
+            echo "::error::Release tag must start with v"
+            exit 1
+          fi
+          gh release view "$RELEASE_TAG" --json tagName > /dev/null
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag || github.event.release.tag_name }}
           fetch-depth: 0
 
       - name: Build changelog
@@ -31,7 +55,8 @@ jobs:
         uses: mikepenz/release-changelog-builder-action@v6
         with:
           configuration: '.github/.changelog-config.json'
-          toTag: ${{ github.event.release.tag_name }}
+          fromTag: ${{ inputs.from_tag }}
+          toTag: ${{ inputs.release_tag || github.event.release.tag_name }}
           failOnError: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -71,5 +96,5 @@ jobs:
           PY
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
           CHANGELOG: ${{ steps.changelog.outputs.changelog }}

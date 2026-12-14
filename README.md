@@ -93,7 +93,10 @@ Feed pushes cannot be rolled back. If a release fails partway through, inspect
 both feeds, the signed `deployables` pipeline artifact, the tag and any draft
 release before recovering manually. Existing package versions and tags must not
 be overwritten or assumed to match. A failed changelog workflow can be rerun
-from its GitHub Actions run. Never use production feed credentials for tests.
+from its GitHub Actions run. Alternatively, start the Generate Changelog workflow
+manually with an existing release tag and, optionally, a previous tag or initial
+commit as `from_tag`. Use the initial commit when regenerating the oldest release
+after newer tags exist. Never use production feed credentials for tests.
 
 ### Smoke test
 
