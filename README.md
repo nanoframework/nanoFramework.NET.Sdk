@@ -144,7 +144,8 @@ dotnet pack nanoFramework.NET.Sdk\nanoFramework.NET.Sdk.csproj -c Release `
     -o .\test\DeviceSmokeTest\artifacts
 ```
 
-The solution's `global.json` pins the SDK package version. If the locally packed
+The solution's `global.json` pins the SDK package version, which must be present
+in the local source even when it is published on NuGet.org. If the locally packed
 SDK has a different version, update that pin before opening the solution. NuGet
 uses the solution's `.packages` directory as its cache; a `NUGET_PACKAGES`
 environment variable overrides that location. After repacking an SDK with the
