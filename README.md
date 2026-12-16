@@ -136,8 +136,24 @@ corresponding package feed separately.
 For VS deployment and debugging, `test\DeviceSmokeTest\DeviceSmokeTest.slnx`
 contains a separate application and library, including generic type, string and
 binary resource checks. It does not reference the native-method `SmokeTest`
-fixture. From the repository root, pack the SDK into the solution's local package
-source:
+fixture. Use this fixed solution location for repeatable IDE qualification.
+The fixture defaults to published CoreLibrary `2.0.0-preview.137` and
+ResourceManager `2.0.0-preview.19`. From the repository root, download the
+published SDK version pinned by the solution into its local package source:
+
+```powershell
+$fixture = Join-Path $PWD 'test\DeviceSmokeTest'
+$sdkVersion = (Get-Content (Join-Path $fixture 'global.json') -Raw |
+    ConvertFrom-Json).'msbuild-sdks'.'nanoFramework.NET.Sdk'
+$feed = Join-Path $fixture 'artifacts'
+New-Item -ItemType Directory -Path $feed -Force | Out-Null
+$package = "nanoframework.net.sdk.$sdkVersion.nupkg"
+Invoke-WebRequest `
+    -Uri "https://api.nuget.org/v3-flatcontainer/nanoframework.net.sdk/$sdkVersion/$package" `
+    -OutFile (Join-Path $feed $package)
+```
+
+For an unpublished SDK candidate instead, pack it into the same local source:
 
 ```powershell
 dotnet pack nanoFramework.NET.Sdk\nanoFramework.NET.Sdk.csproj -c Release `
