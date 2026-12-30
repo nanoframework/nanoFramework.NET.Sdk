@@ -42,6 +42,16 @@
   </ItemGroup>
 
   <!-- ============================================================ -->
+  <!--  Test Explorer                                               -->
+  <!-- ============================================================ -->
+  <!-- Visual Studio looks for tests in the output of every project that is not .NET (Core) and doesn't set
+       IsTestProject, so libraries and applications were handed to the .NET test host, which aborts the whole
+       discovery. Test projects already have it set to true (nanoFramework.Test.Sdk). -->
+  <PropertyGroup>
+    <IsTestProject Condition="'$(IsTestProject)' == ''">false</IsTestProject>
+  </PropertyGroup>
+
+  <!-- ============================================================ -->
   <!--  Debugger property page (NanoDebugger flavor)                -->
   <!-- ============================================================ -->
   <ItemGroup>
